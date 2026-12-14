@@ -1,0 +1,6 @@
+{
+  "name": "ORVEX CRM",
+  "description": "Interface CRM modulaire multi-entreprise pour la plateforme SaaS ORVEX (entreprises, particuliers, contacts multi-rôles et fiches en onglets).",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

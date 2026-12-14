@@ -1,0 +1,210 @@
+import {
+  Building2,
+  ChevronDown,
+  Database,
+  LayoutGrid,
+  UserCheck,
+  Users,
+  X,
+} from 'lucide-react';
+import { CrmNavSection, Organization } from '../types/crm';
+
+interface SidebarProps {
+  organizations: Organization[];
+  activeOrganizationId: string;
+  onSelectOrganization: (organizationId: string) => void;
+  activeSection: CrmNavSection;
+  hasActiveRecordTab: boolean;
+  onSelectSection: (section: CrmNavSection) => void;
+  counts: {
+    companies: number;
+    individuals: number;
+    contacts: number;
+  };
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+}
+
+export function Sidebar({
+  organizations,
+  activeOrganizationId,
+  onSelectOrganization,
+  activeSection,
+  hasActiveRecordTab,
+  onSelectSection,
+  counts,
+  mobileOpen,
+  onCloseMobile,
+}: SidebarProps) {
+  const activeOrg = organizations.find((o) => o.id === activeOrganizationId);
+
+  const navItems: Array<{
+    id: CrmNavSection;
+    label: string;
+    icon: typeof LayoutGrid;
+    count?: number;
+  }> = [
+    { id: 'overview', label: 'Vue d’ensemble', icon: LayoutGrid },
+    { id: 'companies', label: 'Entreprises', icon: Building2, count: counts.companies },
+    { id: 'individuals', label: 'Particuliers', icon: UserCheck, count: counts.individuals },
+    { id: 'contacts', label: 'Contacts', icon: Users, count: counts.contacts },
+  ];
+
+  const sidebarContent = (
+    <div className="flex h-full w-[264px] flex-col bg-[#101827] text-[#F4F3EF]">
+      {/* Brand mark */}
+      <div className="flex items-center justify-between px-5 pt-6 pb-5 border-b border-white/10">
+        <div className="flex items-center gap-3 min-w-0">
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 28 28"
+            fill="none"
+            aria-hidden="true"
+            className="shrink-0"
+          >
+            <rect
+              x="2"
+              y="2"
+              width="24"
+              height="24"
+              rx="6"
+              stroke="#32CDBB"
+              strokeWidth="2"
+            />
+            <circle cx="14" cy="14" r="5" stroke="#F4F3EF" strokeWidth="2" />
+            <path d="M18 10L22 6" stroke="#32CDBB" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+          <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap">
+            ORVEX
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onCloseMobile}
+          aria-label="Fermer le menu latéral"
+          className="lg:hidden rounded-md p-1.5 text-[#A9B1BE] hover:text-white hover:bg-white/10 transition-colors"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Multi-organization switcher (organizationId scoping) */}
+      <div className="px-4 py-4 border-b border-white/10">
+        <label
+          htmlFor="orvex-org-selector"
+          className="block text-[11px] font-medium text-[#A9B1BE] mb-1.5"
+        >
+          Espace organisation
+        </label>
+        <div className="relative">
+          <select
+            id="orvex-org-selector"
+            value={activeOrganizationId}
+            onChange={(e) => onSelectOrganization(e.target.value)}
+            className="w-full appearance-none rounded-lg border border-white/15 bg-white/5 px-3 py-2 pr-8 text-sm font-medium text-white outline-none transition-colors hover:border-[#32CDBB]/60 focus-visible:border-[#32CDBB] focus-visible:ring-1 focus-visible:ring-[#32CDBB]"
+          >
+            {organizations.map((org) => (
+              <option key={org.id} value={org.id} className="bg-[#101827] text-white">
+                {org.name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            aria-hidden="true"
+            className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A9B1BE]"
+          />
+        </div>
+        {activeOrg && (
+          <p className="mt-2 truncate font-mono text-[11px] text-[#A9B1BE]">
+            ID : {activeOrg.id}
+          </p>
+        )}
+      </div>
+
+      {/* Primary CRM navigation */}
+      <nav aria-label="Navigation CRM" className="flex-1 px-3 py-5 space-y-1 overflow-y-auto orvex-scroll">
+        <p className="px-2.5 pb-2 text-[11px] font-medium text-[#A9B1BE]">
+          Module CRM
+        </p>
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = !hasActiveRecordTab && activeSection === item.id;
+          const isContextSection = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                onSelectSection(item.id);
+                onCloseMobile();
+              }}
+              className={`group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                isActive
+                  ? 'bg-[#32CDBB]/15 text-white'
+                  : isContextSection
+                    ? 'bg-white/5 text-white'
+                    : 'text-[#A9B1BE] hover:bg-white/5 hover:text-white'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Icon
+                  className={`h-4 w-4 shrink-0 transition-colors ${
+                    isActive
+                      ? 'text-[#32CDBB]'
+                      : 'text-[#A9B1BE] group-hover:text-white'
+                  }`}
+                />
+                <span className="truncate">{item.label}</span>
+              </span>
+              {typeof item.count === 'number' && (
+                <span
+                  className={`font-mono text-xs tabular-nums ${
+                    isActive ? 'text-[#32CDBB]' : 'text-[#A9B1BE]'
+                  }`}
+                >
+                  {item.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Clear Sample Data notice & architecture readiness */}
+      <div className="px-4 py-4 border-t border-white/10">
+        <div className="rounded-lg border border-[#32CDBB]/35 bg-[#32CDBB]/10 p-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#32CDBB]">
+            <Database className="h-3.5 w-3.5 shrink-0" />
+            <span>Données d’exemple</span>
+          </div>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-[#A9B1BE]">
+            Jeu de démonstration en mémoire sans base de données ni authentification.
+            Couche d’accès isolée pour branchement Supabase ultérieur.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop persistent lateral navigation */}
+      <aside className="hidden lg:block shrink-0 border-r border-[#101827]">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-[#101827]/60 backdrop-blur-[1px]"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 h-full shadow-2xl">{sidebarContent}</aside>
+        </div>
+      )}
+    </>
+  );
+}

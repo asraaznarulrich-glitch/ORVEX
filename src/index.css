@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-orvex-ink: #101827;
+  --color-orvex-canvas: #F4F3EF;
+  --color-orvex-teal: #32CDBB;
+  --color-orvex-teal-deep: #0E7C70;
+  --color-orvex-slate: #A9B1BE;
+  --color-orvex-border: #E2E0D8;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #F4F3EF;
+    color: #101827;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbars for horizontal tab strip and sidebar */
+.orvex-scroll::-webkit-scrollbar {
+  height: 5px;
+  width: 5px;
+}
+
+.orvex-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.orvex-scroll::-webkit-scrollbar-thumb {
+  background: rgba(169, 177, 190, 0.4);
+  border-radius: 9999px;
+}
