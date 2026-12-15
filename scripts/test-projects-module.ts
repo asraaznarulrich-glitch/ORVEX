@@ -347,6 +347,14 @@ async function runProjectsTests() {
       gatewayCalls.push(`crm.listTasks(${orgId})`);
       return crmModuleGateway.listTasks(orgId);
     },
+    listCompanies: async (orgId) => {
+      gatewayCalls.push(`crm.listCompanies(${orgId})`);
+      return crmModuleGateway.listCompanies(orgId);
+    },
+    listContactsForCompany: async (orgId, companyId) => {
+      gatewayCalls.push(`crm.listContactsForCompany(${orgId},${companyId})`);
+      return crmModuleGateway.listContactsForCompany(orgId, companyId);
+    },
     createTask: async (input) => {
       gatewayCalls.push(`crm.createTask(${input.title})`);
       return crmModuleGateway.createTask(input);

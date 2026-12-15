@@ -130,7 +130,9 @@ export type CrmNavSection =
   | 'tasks'
   | 'projects'
   | 'billing'
-  | 'admin';
+  | 'accounting'
+  | 'admin'
+  | 'status';
 
 export type RecordEntityType = 'company' | 'individual' | 'contact';
 

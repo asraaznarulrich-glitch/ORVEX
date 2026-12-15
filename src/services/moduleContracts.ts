@@ -1,6 +1,7 @@
 import { Invoice, Quote } from '../types/billing';
 import {
   Company,
+  CompanyContactView,
   Contact,
   CreateTaskInput,
   CrmTask,
@@ -8,6 +9,11 @@ import {
   TaskStatus,
   TeamMember,
 } from '../types/crm';
+import {
+  IBillingAccountingBridge,
+  InvoicePaymentRecordedEvent,
+  registerBillingAccountingBridge,
+} from './accountingBridge';
 import { billingRepository } from './billingRepository';
 import { crmRepository } from './crmRepository';
 
@@ -19,10 +25,18 @@ import { crmRepository } from './crmRepository';
  * d'un autre module.
  */
 
+export type { IBillingAccountingBridge, InvoicePaymentRecordedEvent };
+export { registerBillingAccountingBridge };
+
 export interface ICrmModuleGateway {
+  listCompanies(organizationId: string): Promise<Company[]>;
   getCompany(organizationId: string, companyId: string): Promise<Company | null>;
   getIndividual(organizationId: string, individualId: string): Promise<Individual | null>;
   getContact(organizationId: string, contactId: string): Promise<Contact | null>;
+  listContactsForCompany(
+    organizationId: string,
+    companyId: string
+  ): Promise<CompanyContactView[]>;
   isContactLinkedToCompany(
     organizationId: string,
     companyId: string,
@@ -49,12 +63,15 @@ export interface IBillingModuleGateway {
  * Implémentations par défaut adossées aux contrats publics des dépôts CRM et Facturation.
  */
 export const crmModuleGateway: ICrmModuleGateway = {
+  listCompanies: (organizationId) => crmRepository.listCompanies(organizationId),
   getCompany: (organizationId, companyId) =>
     crmRepository.getCompanyById(organizationId, companyId),
   getIndividual: (organizationId, individualId) =>
     crmRepository.getIndividualById(organizationId, individualId),
   getContact: (organizationId, contactId) =>
     crmRepository.getContactById(organizationId, contactId),
+  listContactsForCompany: (organizationId, companyId) =>
+    crmRepository.listContactsForCompany(organizationId, companyId),
   isContactLinkedToCompany: async (organizationId, companyId, contactId) => {
     const linked = await crmRepository.listContactsForCompany(organizationId, companyId);
     return linked.some((item) => item.contact.id === contactId);

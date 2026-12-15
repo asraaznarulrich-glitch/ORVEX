@@ -1,4 +1,6 @@
 import { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
+import { sanitizeUserError } from '../lib/errorSanitizer';
+import { runtimeEnv } from '../lib/runtimeEnv';
 import { isSupabaseConfigured, requireSupabase, supabase } from '../lib/supabaseClient';
 import {
   AuditLogEntry,
@@ -9,6 +11,8 @@ import {
   OrganizationInvitation,
   TeamMember,
 } from '../types/crm';
+import { errorLogger } from './errorLogger';
+import { loginRateLimiter } from './loginRateLimiter';
 
 function mapUserSummary(user: User | null): AuthUserSummary | null {
   if (!user) return null;
@@ -126,8 +130,7 @@ export const authService = {
     fullName: string;
   }): Promise<{ user: AuthUserSummary | null; needsEmailConfirmation: boolean }> {
     const client = requireSupabase();
-    const redirectTo =
-      typeof window !== 'undefined' ? window.location.origin : undefined;
+    const redirectTo = runtimeEnv.getAuthRedirectUrl('/');
 
     const { data, error } = await client.auth.signUp({
       email: params.email.trim(),
@@ -137,7 +140,16 @@ export const authService = {
         emailRedirectTo: redirectTo,
       },
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      const sanitized = sanitizeUserError(error, 'Impossible de créer le compte.');
+      errorLogger.captureError({
+        severity: 'warning',
+        source: 'auth-signup',
+        error,
+        message: sanitized.message,
+      });
+      throw new Error(sanitized.message);
+    }
     return {
       user: mapUserSummary(data.user ?? null),
       needsEmailConfirmation: !data.session,
@@ -149,11 +161,99 @@ export const authService = {
     password: string;
   }): Promise<AuthUserSummary> {
     const client = requireSupabase();
+    const cleanEmail = params.email.trim();
+
+    const allowance = loginRateLimiter.checkAllowance(cleanEmail);
+    if (!allowance.allowed) {
+      errorLogger.captureError({
+        severity: 'warning',
+        source: 'auth-rate-limit',
+        message: allowance.message ?? 'Trop de tentatives de connexion.',
+      });
+      throw new Error(
+        allowance.message ??
+          'Trop de tentatives de connexion. Veuillez patienter avant de réessayer.'
+      );
+    }
+
+    // Tente d'abord le proxy Edge Cloudflare (/api/auth/login) s'il est actif
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      try {
+        const edgeRes = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: cleanEmail, password: params.password }),
+        });
+        const contentType = edgeRes.headers.get('content-type') ?? '';
+        if (contentType.includes('application/json') && edgeRes.status !== 503) {
+          const payload = (await edgeRes.json()) as Record<string, unknown>;
+          if (!edgeRes.ok) {
+            const retrySec =
+              typeof payload.retryAfterSeconds === 'number'
+                ? payload.retryAfterSeconds
+                : undefined;
+            const decision = loginRateLimiter.recordFailure(cleanEmail, retrySec);
+            const msg =
+              !decision.allowed && decision.message
+                ? decision.message
+                : String(payload.error ?? 'Adresse e-mail ou mot de passe invalide.');
+            errorLogger.captureError({
+              severity: edgeRes.status === 429 ? 'warning' : 'info',
+              source: 'edge-auth-login',
+              message: msg,
+            });
+            throw new Error(msg);
+          }
+
+          const accessToken = String(payload.access_token ?? '');
+          const refreshToken = String(payload.refresh_token ?? '');
+          if (accessToken && refreshToken) {
+            const { data: sessionData, error: sessionErr } =
+              await client.auth.setSession({
+                access_token: accessToken,
+                refresh_token: refreshToken,
+              });
+            if (sessionErr) {
+              throw new Error(sanitizeUserError(sessionErr).message);
+            }
+            loginRateLimiter.recordSuccess(cleanEmail);
+            const summary = mapUserSummary(sessionData.user ?? null);
+            if (!summary) {
+              throw new Error('Connexion impossible : utilisateur introuvable.');
+            }
+            return summary;
+          }
+        }
+      } catch (err) {
+        if (err instanceof Error && !err.message.includes('Failed to fetch')) {
+          throw err;
+        }
+      }
+    }
+
+    // Repli transparent vers Supabase Auth direct (mode aperçu local Vite sans Functions)
     const { data, error } = await client.auth.signInWithPassword({
-      email: params.email.trim(),
+      email: cleanEmail,
       password: params.password,
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      const decision = loginRateLimiter.recordFailure(cleanEmail);
+      const sanitized = sanitizeUserError(
+        error,
+        'Adresse e-mail ou mot de passe invalide.'
+      );
+      const finalMsg =
+        !decision.allowed && decision.message ? decision.message : sanitized.message;
+      errorLogger.captureError({
+        severity: !decision.allowed ? 'warning' : 'info',
+        source: 'auth-signin',
+        error,
+        message: finalMsg,
+      });
+      throw new Error(finalMsg);
+    }
+
+    loginRateLimiter.recordSuccess(cleanEmail);
     const summary = mapUserSummary(data.user);
     if (!summary) {
       throw new Error('Connexion impossible : utilisateur introuvable.');
@@ -163,36 +263,61 @@ export const authService = {
 
   async resendConfirmationEmail(email: string): Promise<void> {
     const client = requireSupabase();
-    const redirectTo =
-      typeof window !== 'undefined' ? window.location.origin : undefined;
+    const redirectTo = runtimeEnv.getAuthRedirectUrl('/');
     const { error } = await client.auth.resend({
       type: 'signup',
       email: email.trim(),
       options: { emailRedirectTo: redirectTo },
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      const sanitized = sanitizeUserError(error, 'Impossible de renvoyer l’e-mail.');
+      errorLogger.captureError({
+        severity: 'warning',
+        source: 'auth-resend',
+        error,
+        message: sanitized.message,
+      });
+      throw new Error(sanitized.message);
+    }
   },
 
   async resetPasswordForEmail(email: string): Promise<void> {
     const client = requireSupabase();
-    const redirectTo =
-      typeof window !== 'undefined' ? `${window.location.origin}/#/reset-password` : undefined;
+    const redirectTo = runtimeEnv.getAuthRedirectUrl('/#/reset-password');
     const { error } = await client.auth.resetPasswordForEmail(email.trim(), {
       redirectTo,
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      const sanitized = sanitizeUserError(error, 'Impossible d’envoyer le lien.');
+      errorLogger.captureError({
+        severity: 'warning',
+        source: 'auth-reset',
+        error,
+        message: sanitized.message,
+      });
+      throw new Error(sanitized.message);
+    }
   },
 
   async updatePassword(newPassword: string): Promise<void> {
     const client = requireSupabase();
     const { error } = await client.auth.updateUser({ password: newPassword });
-    if (error) throw new Error(error.message);
+    if (error) {
+      const sanitized = sanitizeUserError(error, 'Mise à jour impossible.');
+      errorLogger.captureError({
+        severity: 'warning',
+        source: 'auth-update-password',
+        error,
+        message: sanitized.message,
+      });
+      throw new Error(sanitized.message);
+    }
   },
 
   async signOut(): Promise<void> {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(sanitizeUserError(error).message);
   },
 
   async createOrganization(params: {
@@ -210,7 +335,16 @@ export const authService = {
       p_city: params.city ?? 'Paris',
       p_owner_name: params.ownerName ?? null,
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      const sanitized = sanitizeUserError(error, 'Création de l’organisation impossible.');
+      errorLogger.captureError({
+        severity: 'error',
+        source: 'create-organization',
+        error,
+        message: sanitized.message,
+      });
+      throw new Error(sanitized.message);
+    }
     return mapOrganizationRow(data as Record<string, unknown>);
   },
 
@@ -221,7 +355,7 @@ export const authService = {
       .select('*')
       .eq('organization_id', organizationId)
       .order('created_at', { ascending: false });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(sanitizeUserError(error).message);
     return (data ?? []).map((r) => mapInvitationRow(r as Record<string, unknown>));
   },
 
@@ -244,7 +378,7 @@ export const authService = {
       })
       .select('*')
       .single();
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(sanitizeUserError(error).message);
     return mapInvitationRow(data as Record<string, unknown>);
   },
 
@@ -255,7 +389,7 @@ export const authService = {
       .update({ status: 'Révoquée' })
       .eq('organization_id', organizationId)
       .eq('id', invitationId);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(sanitizeUserError(error).message);
   },
 
   async acceptInvitation(token: string): Promise<TeamMember> {
@@ -263,7 +397,10 @@ export const authService = {
     const { data, error } = await client.rpc('accept_organization_invitation', {
       p_token: token.trim(),
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      const sanitized = sanitizeUserError(error, 'Invitation invalide ou expirée.');
+      throw new Error(sanitized.message);
+    }
     return mapTeamMemberRow(data as Record<string, unknown>);
   },
 

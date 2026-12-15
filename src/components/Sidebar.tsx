@@ -1,5 +1,7 @@
 import {
+  Activity,
   Building2,
+  Calculator,
   CheckSquare,
   ChevronDown,
   Database,
@@ -42,6 +44,7 @@ interface SidebarProps {
     tasks: number;
     billing?: number;
     projects?: number;
+    accounting?: number;
   };
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -82,6 +85,7 @@ export function Sidebar({
     { id: 'contacts', label: 'Contacts', icon: Users, count: counts.contacts },
     { id: 'pipeline', label: 'Prospects & Pipeline', icon: Kanban, count: counts.opportunities },
     { id: 'billing', label: 'Ventes & Facturation', icon: Receipt, count: counts.billing },
+    { id: 'accounting', label: 'Comptabilité', icon: Calculator, count: counts.accounting },
     { id: 'projects', label: 'Projets & Tâches', icon: FolderKanban, count: counts.projects },
     { id: 'interactions', label: 'Interactions', icon: MessageSquare, count: counts.interactions },
     { id: 'tasks', label: 'Tâches', icon: CheckSquare, count: counts.tasks },
@@ -90,6 +94,11 @@ export function Sidebar({
       label: 'Portail & Permissions',
       icon: Shield,
       badge: activeUser?.crmRole === 'Admin' ? 'Admin' : 'Restreint',
+    },
+    {
+      id: 'status',
+      label: 'État & Journaux',
+      icon: Activity,
     },
   ];
 

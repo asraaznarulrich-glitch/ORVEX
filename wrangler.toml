@@ -1,0 +1,32 @@
+# Configuration Cloudflare Pages pour ORVEX
+# Déploiement statique (dist/) + Edge Functions (/functions) — sans serveur Node/Express.
+name = "orvex-saas"
+compatibility_date = "2025-12-01"
+pages_build_output_dir = "dist"
+
+# Environnement Développement local (`wrangler pages dev dist`)
+[vars]
+APP_ENV = "development"
+ALLOWED_ORIGINS = "http://localhost:3000,http://127.0.0.1:8788"
+
+# Environnement Test / Staging (`wrangler pages deploy dist --branch=staging`)
+[env.staging]
+name = "orvex-saas-staging"
+[env.staging.vars]
+APP_ENV = "staging"
+ALLOWED_ORIGINS = "https://staging.orvex.example.com"
+
+# Environnement Production (`wrangler pages deploy dist --branch=main`)
+[env.production]
+name = "orvex-saas"
+[env.production.vars]
+APP_ENV = "production"
+ALLOWED_ORIGINS = "https://app.orvex.example.com"
+
+# NOTE SÉCURITÉ :
+# Aucune clé secrète (ex. SUPABASE_SERVICE_ROLE_KEY) ne doit figurer dans ce fichier.
+# Utilisez :
+#   npx wrangler pages secret put SUPABASE_SERVICE_ROLE_KEY --env staging
+#   npx wrangler pages secret put SUPABASE_SERVICE_ROLE_KEY --env production
+#   npx wrangler pages secret put SUPABASE_URL --env staging
+#   npx wrangler pages secret put SUPABASE_ANON_KEY --env staging

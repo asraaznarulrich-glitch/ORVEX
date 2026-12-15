@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Lock, Menu } from 'lucide-react';
 import { AdminPortalView } from './components/AdminPortalView';
 import { AuthGateway, CreateOrganizationModal } from './components/AuthGateway';
+import { AccountingView } from './components/AccountingView';
 import { BillingView } from './components/BillingView';
 import { ClientPortalShell } from './components/ClientPortalShell';
 import { CreateEntityModal, CreateModalKind } from './components/CreateEntityModal';
@@ -17,12 +18,28 @@ import { ProjectsView } from './components/ProjectsView';
 import { RecordSheet } from './components/RecordSheet';
 import { RecordTabsBar } from './components/RecordTabsBar';
 import { Sidebar } from './components/Sidebar';
+import { StatusAndLogsView } from './components/StatusAndLogsView';
 import { TasksView } from './components/TasksView';
 import { isSupabaseConfigured } from './lib/supabaseClient';
+import { accountingRepository } from './services/accountingRepository';
 import { authService } from './services/authService';
 import { billingRepository } from './services/billingRepository';
 import { crmRepository } from './services/crmRepository';
 import { projectsRepository } from './services/projectsRepository';
+import {
+  AccountingAttachment,
+  AccountingCategory,
+  AccountingEntry,
+  AccountingReconciliation,
+  AccountingSettings,
+  AccountingSupplier,
+  CreateAccountingCategoryInput,
+  CreateAccountingEntryInput,
+  CreateAccountingSupplierInput,
+  ReconcileEntryInput,
+  UpdateDraftAccountingEntryInput,
+  UploadAccountingAttachmentInput,
+} from './types/accounting';
 import {
   CatalogItem,
   CreateCatalogItemInput,
@@ -134,6 +151,26 @@ export default function App() {
   const [projectMilestones, setProjectMilestones] = useState<ProjectMilestone[]>([]);
   const [projectMembers, setProjectMembers] = useState<ProjectTeamMember[]>([]);
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
+  const [accountingSettings, setAccountingSettings] =
+    useState<AccountingSettings | null>(null);
+  const [accountingCategories, setAccountingCategories] = useState<
+    AccountingCategory[]
+  >([]);
+  const [accountingSuppliers, setAccountingSuppliers] = useState<
+    AccountingSupplier[]
+  >([]);
+  const [accountingEntries, setAccountingEntries] = useState<AccountingEntry[]>(
+    []
+  );
+  const [accountingAttachments, setAccountingAttachments] = useState<
+    AccountingAttachment[]
+  >([]);
+  const [accountingReconciliations, setAccountingReconciliations] = useState<
+    AccountingReconciliation[]
+  >([]);
+  const [accountingAuditLogs, setAccountingAuditLogs] = useState<AuditLogEntry[]>(
+    []
+  );
   const [pendingProjectId, setPendingProjectId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -152,6 +189,10 @@ export default function App() {
 
   const [createModalKind, setCreateModalKind] = useState<CreateModalKind>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [publicStatusView, setPublicStatusView] = useState<boolean>(() =>
+    typeof window !== 'undefined' &&
+    (window.location.hash === '#/statut' || window.location.pathname === '/statut')
+  );
 
   const bootstrapSupabaseAccess = useCallback(async () => {
     if (!isSupabaseMode) return;
@@ -255,6 +296,13 @@ export default function App() {
           pMilestones,
           pMembers,
           pTimeEntries,
+          aSettings,
+          aCategories,
+          aSuppliers,
+          aEntries,
+          aAttachments,
+          aReconciliations,
+          aAuditLogs,
           orgInvs,
           orgAudits,
         ] = await Promise.all([
@@ -279,6 +327,13 @@ export default function App() {
           projectsRepository.listMilestones(orgId),
           projectsRepository.listProjectTeamMembers(orgId),
           projectsRepository.listTimeEntries(orgId),
+          accountingRepository.getSettings(orgId),
+          accountingRepository.listCategories(orgId),
+          accountingRepository.listSuppliers(orgId),
+          accountingRepository.listEntries(orgId),
+          accountingRepository.listAttachments(orgId),
+          accountingRepository.listReconciliations(orgId),
+          accountingRepository.listAccountingAuditLogs(orgId),
           isSupabaseMode ? authService.listInvitations(orgId).catch(() => []) : Promise.resolve([]),
           isSupabaseMode ? authService.listAuditLogs(orgId).catch(() => []) : Promise.resolve([]),
         ]);
@@ -314,6 +369,13 @@ export default function App() {
         setProjectMilestones(pMilestones);
         setProjectMembers(pMembers);
         setTimeEntries(pTimeEntries);
+        setAccountingSettings(aSettings);
+        setAccountingCategories(aCategories);
+        setAccountingSuppliers(aSuppliers);
+        setAccountingEntries(aEntries);
+        setAccountingAttachments(aAttachments);
+        setAccountingReconciliations(aReconciliations);
+        setAccountingAuditLogs(aAuditLogs);
 
         setActiveUserId((prev) => {
           if (isSupabaseMode && authUser) {
@@ -381,12 +443,16 @@ export default function App() {
 
   useEffect(() => {
     if (typeof window !== 'undefined' && !passwordRecovery) {
-      const targetHash = viewMode === 'client_portal' ? '#/portail' : '#/';
+      const targetHash = publicStatusView
+        ? '#/statut'
+        : viewMode === 'client_portal'
+          ? '#/portail'
+          : '#/';
       if (window.location.hash !== targetHash) {
         window.history.replaceState(null, '', targetHash);
       }
     }
-  }, [passwordRecovery, viewMode]);
+  }, [passwordRecovery, publicStatusView, viewMode]);
 
   const currentUser: TeamMember =
     teamMembers.find((m) => m.id === activeUserId) ??
@@ -805,6 +871,143 @@ export default function App() {
     await loadOrganizationData(activeOrganizationId);
   };
 
+  const handleUpdateAccountingSettings = async (next: AccountingSettings) => {
+    await accountingRepository.updateSettings(activeOrganizationId, next);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleCreateAccountingCategory = async (
+    input: CreateAccountingCategoryInput
+  ) => {
+    await accountingRepository.createCategory(input);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleToggleAccountingCategory = async (
+    categoryId: string,
+    isActive: boolean
+  ) => {
+    await accountingRepository.toggleCategoryActive(
+      activeOrganizationId,
+      categoryId,
+      isActive
+    );
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleCreateAccountingSupplier = async (
+    input: CreateAccountingSupplierInput
+  ) => {
+    await accountingRepository.createSupplier(input);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleCreateAccountingEntry = async (
+    input: CreateAccountingEntryInput,
+    pendingFile?: File | null
+  ) => {
+    if (pendingFile) {
+      const draft = await accountingRepository.createEntry({
+        ...input,
+        status: 'Brouillon',
+      });
+      await accountingRepository.addAttachment({
+        organizationId: input.organizationId,
+        entryId: draft.id,
+        fileName: pendingFile.name,
+        mimeType: pendingFile.type || 'application/octet-stream',
+        fileSizeBytes: pendingFile.size,
+        file: pendingFile,
+        uploadedByMemberId: input.validatedByMemberId ?? currentUser.id,
+      });
+      if (input.status === 'Validée') {
+        await accountingRepository.validateEntry(
+          input.organizationId,
+          draft.id,
+          input.validatedByMemberId ?? currentUser.id
+        );
+      }
+    } else {
+      await accountingRepository.createEntry({
+        ...input,
+        validatedByMemberId:
+          input.status === 'Validée'
+            ? input.validatedByMemberId ?? currentUser.id
+            : undefined,
+      });
+    }
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleUpdateAccountingDraftEntry = async (
+    input: UpdateDraftAccountingEntryInput
+  ) => {
+    await accountingRepository.updateDraftEntry(input);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleValidateAccountingEntry = async (entryId: string) => {
+    await accountingRepository.validateEntry(
+      activeOrganizationId,
+      entryId,
+      currentUser.id
+    );
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleReverseAccountingEntry = async (entryId: string, reason: string) => {
+    await accountingRepository.reverseEntry({
+      organizationId: activeOrganizationId,
+      entryId,
+      reason,
+      memberId: currentUser.id,
+    });
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleAddAccountingAttachment = async (
+    input: UploadAccountingAttachmentInput
+  ) => {
+    await accountingRepository.addAttachment(input);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleDeleteAccountingAttachment = async (attachmentId: string) => {
+    await accountingRepository.deleteAttachment(activeOrganizationId, attachmentId);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleOpenAccountingAttachment = async (
+    attachment: AccountingAttachment
+  ) => {
+    const url = await accountingRepository.getAttachmentAccessUrl(
+      activeOrganizationId,
+      attachment
+    );
+    if (!url || typeof document === 'undefined') {
+      throw new Error(
+        'Aucune URL signée ou fichier local disponible pour cette pièce justificative (donnée d’exemple sans fichier binaire).'
+      );
+    }
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = attachment.fileName;
+    anchor.rel = 'noopener noreferrer';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+  };
+
+  const handleReconcileAccountingEntry = async (input: ReconcileEntryInput) => {
+    await accountingRepository.reconcileEntry(input);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleUnreconcileAccountingEntry = async (entryId: string) => {
+    await accountingRepository.unreconcileEntry(activeOrganizationId, entryId);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
   const handleOpenProjectsModule = (projectId?: string) => {
     setPendingProjectId(projectId ?? null);
     setActiveSection('projects');
@@ -817,6 +1020,16 @@ export default function App() {
     }
     setViewMode('client_portal');
   };
+
+  if (publicStatusView) {
+    return (
+      <StatusAndLogsView
+        standalone
+        isSupabaseMode={isSupabaseMode}
+        onExitStandalone={() => setPublicStatusView(false)}
+      />
+    );
+  }
 
   // Supabase Auth Gate (login, signup, email confirmation, password recovery, first org bootstrap)
   if (isSupabaseMode) {
@@ -842,6 +1055,7 @@ export default function App() {
             setActiveOrganizationId(orgId);
             await bootstrapSupabaseAccess();
           }}
+          onOpenStatusPage={() => setPublicStatusView(true)}
         />
       );
     }
@@ -864,6 +1078,7 @@ export default function App() {
           }}
           onSwitchToPortalLogin={() => setViewMode('client_portal')}
           onSwitchToInternalLogin={() => setViewMode('crm')}
+          onOpenStatusPage={() => setPublicStatusView(true)}
         />
       );
     }
@@ -898,6 +1113,7 @@ export default function App() {
             setActiveOrganizationId(orgId);
             await bootstrapSupabaseAccess();
           }}
+          onOpenStatusPage={() => setPublicStatusView(true)}
         />
       );
     }
@@ -934,10 +1150,12 @@ export default function App() {
     contacts: 'Contacts',
     pipeline: 'Prospects & Pipeline',
     billing: 'Ventes & Facturation',
+    accounting: 'Comptabilité simple',
     projects: 'Projets & Tâches',
     interactions: 'Interactions',
     tasks: 'Tâches',
     admin: 'Portail & Permissions',
+    status: 'État & Journaux',
   };
 
   return (
@@ -967,6 +1185,7 @@ export default function App() {
           interactions: interactions.length,
           tasks: visibleTasks.filter((t) => t.status !== 'Terminée').length,
           billing: quotes.length + invoices.length,
+          accounting: accountingEntries.length,
           projects: projects.length,
         }}
         mobileOpen={mobileMenuOpen}
@@ -1173,6 +1392,36 @@ export default function App() {
                 onRecordManualPayment={handleRecordManualPayment}
                 onCreateProjectFromQuote={handleCreateProjectFromBillingQuote}
               />
+            ) : activeSection === 'accounting' && accountingSettings ? (
+              <AccountingView
+                organizationId={activeOrganizationId}
+                organizationName={activeOrganization?.name ?? 'ORVEX'}
+                currentUser={currentUser}
+                settings={accountingSettings}
+                categories={accountingCategories}
+                suppliers={accountingSuppliers}
+                entries={accountingEntries}
+                attachments={accountingAttachments}
+                reconciliations={accountingReconciliations}
+                auditLogs={accountingAuditLogs}
+                companies={companies}
+                contacts={contacts}
+                links={links}
+                onOpenRecord={handleOpenRecord}
+                onUpdateSettings={handleUpdateAccountingSettings}
+                onCreateCategory={handleCreateAccountingCategory}
+                onToggleCategoryActive={handleToggleAccountingCategory}
+                onCreateSupplier={handleCreateAccountingSupplier}
+                onCreateEntry={handleCreateAccountingEntry}
+                onUpdateDraftEntry={handleUpdateAccountingDraftEntry}
+                onValidateEntry={handleValidateAccountingEntry}
+                onReverseEntry={handleReverseAccountingEntry}
+                onAddAttachment={handleAddAccountingAttachment}
+                onDeleteAttachment={handleDeleteAccountingAttachment}
+                onOpenAttachment={handleOpenAccountingAttachment}
+                onReconcileEntry={handleReconcileAccountingEntry}
+                onUnreconcileEntry={handleUnreconcileAccountingEntry}
+              />
             ) : activeSection === 'projects' ? (
               <ProjectsView
                 organizationId={activeOrganizationId}
@@ -1227,6 +1476,12 @@ export default function App() {
                 onOpenRecord={handleOpenRecord}
                 onCreateTask={handleCreateTask}
                 onUpdateTaskStatus={handleUpdateTaskStatus}
+              />
+            ) : activeSection === 'status' ? (
+              <StatusAndLogsView
+                organizationId={activeOrganizationId}
+                isSupabaseMode={isSupabaseMode}
+                currentUserRole={currentUser.crmRole}
               />
             ) : (
               portalConfig && (

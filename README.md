@@ -67,15 +67,42 @@ L’application **ORVEX** est une plateforme SaaS modulaire multi-entreprise con
 
 ---
 
-## 4. Commandes de vérification
+## 4. Déploiement Cloudflare, environnements & sécurité
+
+- **Environnements séparés** : `.env.development.example`, `.env.staging.example`, `.env.production.example` et `wrangler.toml` (`npm run build:staging`, `npm run build:prod`).
+- **Compatibilité Cloudflare** : le frontend statique (`dist/`) et les **Cloudflare Pages Functions** (`/functions/*`) utilisent uniquement l’API Web Fetch (`Request`/`Response`). Les bibliothèques Node (`express`, `tsx`, `dotenv`) restent inutilisées en production Cloudflare.
+- **Sécurité & exploitation** :
+  - En-têtes HTTP de sécurité dans `public/_headers` et `functions/_middleware.ts`.
+  - Limitation des tentatives de connexion (`functions/api/auth/login.ts` + `src/services/loginRateLimiter.ts`).
+  - Masquage des détails techniques & secrets (`src/lib/errorSanitizer.ts`) + journalisation `supabase/migrations/202612150002_error_logs.sql`.
+  - Page d’état publique et interne (`#/statut` et section **État & Journaux**).
+- **Checklist complète de mise en ligne** : voir [`DEPLOYMENT_CHECKLIST.md`](./DEPLOYMENT_CHECKLIST.md).
+
+---
+
+## 5. Module Comptabilité simple (`202612150003_accounting_module.sql`)
+
+- **Dépenses et recettes** : catégories configurables par organisation (`accounting_categories`), pièces justificatives stockées dans le bucket privé `accounting-receipts` (URL signée éphémère de 60 s).
+- **Fournisseurs liés au CRM** : `accounting_suppliers` référence `companies` et `contacts` sans duplication.
+- **Passerelle automatique Ventes → Comptabilité** : chaque paiement enregistré sur une facture (`manual_payments`) crée automatiquement une écriture `Recette` validée via `accountingBridge.ts` (local) et le trigger `trg_manual_payment_to_accounting` (PostgreSQL).
+- **Immuabilité & contre-passation** : une écriture `Validée` ne peut être ni modifiée ni supprimée (pièces jointes verrouillées également) ; elle ne peut être annulée que par une écriture inverse (`reverse_accounting_entry`), tracée dans `audit_logs`.
+- **Rapprochement & rapports** : rapprochement par période dans `accounting_reconciliations`, compte de résultat, trésorerie mensuelle, répartition par catégorie/fournisseur et export CSV protégé contre l’injection de formules.
+
+---
+
+## 6. Commandes de vérification
 
 ```bash
 npm run lint
 npm run build
+npm run build:staging
+npm run build:prod
 npx tsx scripts/test-interaction-rule.ts
 npx tsx scripts/test-portal-permissions.ts
 npx tsx scripts/test-crm-audit.ts
 npx tsx scripts/test-billing-calculations.ts
 npx tsx scripts/test-projects-module.ts
+npx tsx scripts/test-accounting-module.ts
 npx tsx scripts/test-supabase-rls.ts
+npx tsx scripts/test-cloudflare-readiness.ts
 ```

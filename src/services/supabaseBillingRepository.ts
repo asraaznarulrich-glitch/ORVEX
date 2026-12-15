@@ -19,6 +19,7 @@ import {
   resolveInvoiceStatus,
   roundCurrency,
 } from './billingMath';
+import { emitInvoicePaymentRecorded } from './accountingBridge';
 import type { IBillingRepository } from './billingRepository';
 import { crmRepository } from './crmRepository';
 
@@ -853,9 +854,29 @@ export class SupabaseBillingRepository implements IBillingRepository {
       .single();
     if (iErr || !invRow) throw new Error(iErr?.message ?? 'Erreur mise à jour facture.');
 
+    const mappedPayment = mapPayment(payRow as Record<string, unknown>);
+    const mappedInvoice = mapInvoice(invRow as Record<string, unknown>, invoice.lines);
+
+    await emitInvoicePaymentRecorded({
+      organizationId: input.organizationId,
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.number,
+      invoiceTitle: invoice.title,
+      paymentId: mappedPayment.id,
+      companyId: invoice.companyId,
+      individualId: invoice.individualId,
+      paymentAmountInclTax: mappedPayment.amount,
+      invoiceSubtotalExclTax: currentSummary.totals.subtotalExclTax,
+      invoiceTotalInclTax: currentSummary.totals.totalInclTax,
+      currencyCode: invoice.currencyCode,
+      paidAt: mappedPayment.paidAt,
+      method: mappedPayment.method,
+      reference: mappedPayment.reference,
+    });
+
     return {
-      payment: mapPayment(payRow as Record<string, unknown>),
-      invoice: mapInvoice(invRow as Record<string, unknown>, invoice.lines),
+      payment: mappedPayment,
+      invoice: mappedInvoice,
     };
   }
 }

@@ -18,10 +18,12 @@ const SECTION_LABELS: Record<CrmNavSection, string> = {
   contacts: 'Liste : Contacts',
   pipeline: 'Prospects & Pipeline',
   billing: 'Ventes & Facturation',
+  accounting: 'Comptabilité simple',
   projects: 'Projets & Tâches',
   interactions: 'Interactions',
   tasks: 'Tâches CRM',
   admin: 'Portail & Permissions',
+  status: 'État & Journaux',
 };
 
 export function RecordTabsBar({

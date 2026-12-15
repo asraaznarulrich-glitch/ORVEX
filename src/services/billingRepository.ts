@@ -25,6 +25,7 @@ import {
   resolveInvoiceStatus,
   roundCurrency,
 } from './billingMath';
+import { emitInvoicePaymentRecorded } from './accountingBridge';
 import { crmRepository } from './crmRepository';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { SupabaseBillingRepository } from './supabaseBillingRepository';
@@ -696,6 +697,23 @@ class LocalSampleBillingRepository implements IBillingRepository {
       status: nextStatus,
     };
     this.invoices = this.invoices.map((i) => (i.id === invoice.id ? updatedInvoice : i));
+
+    await emitInvoicePaymentRecorded({
+      organizationId: input.organizationId,
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.number,
+      invoiceTitle: invoice.title,
+      paymentId: payment.id,
+      companyId: invoice.companyId,
+      individualId: invoice.individualId,
+      paymentAmountInclTax: payment.amount,
+      invoiceSubtotalExclTax: currentSummary.totals.subtotalExclTax,
+      invoiceTotalInclTax: currentSummary.totals.totalInclTax,
+      currencyCode: invoice.currencyCode,
+      paidAt: payment.paidAt,
+      method: payment.method,
+      reference: payment.reference,
+    });
 
     return {
       payment: { ...payment },

@@ -1,5 +1,6 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import {
+  Activity,
   Building2,
   CheckCircle2,
   KeyRound,
@@ -9,7 +10,9 @@ import {
   Ticket,
   UserPlus,
 } from 'lucide-react';
+import { sanitizeUserError } from '../lib/errorSanitizer';
 import { authService } from '../services/authService';
+import { loginRateLimiter } from '../services/loginRateLimiter';
 import { AuthUserSummary, Organization } from '../types/crm';
 import {
   AlertBanner,
@@ -37,6 +40,7 @@ interface AuthGatewayProps {
   onInvitationAccepted: (organizationId: string) => Promise<void>;
   onSwitchToPortalLogin?: () => void;
   onSwitchToInternalLogin?: () => void;
+  onOpenStatusPage?: () => void;
 }
 
 export function AuthGateway({
@@ -49,6 +53,7 @@ export function AuthGateway({
   onInvitationAccepted,
   onSwitchToPortalLogin,
   onSwitchToInternalLogin,
+  onOpenStatusPage,
 }: AuthGatewayProps) {
   const [screen, setScreen] = useState<AuthScreenMode>(
     mode === 'password_recovery' ? 'update_password' : 'signin'
@@ -60,12 +65,23 @@ export function AuthGateway({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [rateTick, setRateTick] = useState(0);
 
   // Create org / accept invite state when authenticated with 0 organizations
   const [orgName, setOrgName] = useState('');
   const [orgSector, setOrgSector] = useState('Services B2B');
   const [orgCity, setOrgCity] = useState('Paris');
   const [inviteToken, setInviteToken] = useState(initialInviteToken);
+
+  const rateAllowance = loginRateLimiter.checkAllowance(email);
+
+  useEffect(() => {
+    if (rateAllowance.allowed) return;
+    const timer = window.setInterval(() => {
+      setRateTick((t) => t + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [rateAllowance.allowed, rateTick]);
 
   const handleSignIn = async (e: FormEvent) => {
     e.preventDefault();
@@ -76,7 +92,7 @@ export function AuthGateway({
       await authService.signInWithPassword({ email, password });
       await onAuthenticated();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Échec de connexion.');
+      setErrorMsg(sanitizeUserError(err, 'Échec de connexion.').message);
     } finally {
       setBusy(false);
     }
@@ -224,6 +240,21 @@ export function AuthGateway({
         </div>
 
         <SurfaceCard padded className="space-y-5">
+          {!rateAllowance.allowed && screen === 'signin' && (
+            <AlertBanner tone="warning">
+              Protection anti-force brute active : réessayez dans{' '}
+              <strong>{rateAllowance.retryAfterSeconds}s</strong>.
+            </AlertBanner>
+          )}
+          {rateAllowance.allowed &&
+            rateAllowance.remainingAttempts < loginRateLimiter.MAX_ATTEMPTS &&
+            screen === 'signin' && (
+              <AlertBanner tone="info">
+                Tentatives restantes avant blocage temporaire :{' '}
+                <strong>{rateAllowance.remainingAttempts}</strong> /{' '}
+                {loginRateLimiter.MAX_ATTEMPTS}
+              </AlertBanner>
+            )}
           {errorMsg && <AlertBanner tone="error">{errorMsg}</AlertBanner>}
           {infoMsg && <AlertBanner tone="success">{infoMsg}</AlertBanner>}
 
@@ -456,7 +487,12 @@ export function AuthGateway({
                   Mot de passe oublié ?
                 </button>
               </div>
-              <Button type="submit" variant="primary" className="w-full" disabled={busy}>
+              <Button
+                type="submit"
+                variant="primary"
+                className="w-full"
+                disabled={busy || !rateAllowance.allowed}
+              >
                 <Shield className="h-3.5 w-3.5 text-[#32CDBB]" />
                 <span>Se connecter</span>
               </Button>
@@ -477,27 +513,36 @@ export function AuthGateway({
           )}
         </SurfaceCard>
 
-        {mode === 'auth' && (
-          <div className="text-center text-xs text-[#525D70]">
-            {portalIntent && onSwitchToInternalLogin ? (
-              <button
-                type="button"
-                onClick={onSwitchToInternalLogin}
-                className="font-medium text-[#101827] hover:underline"
-              >
-                Accès collaborateur CRM interne
-              </button>
-            ) : !portalIntent && onSwitchToPortalLogin ? (
-              <button
-                type="button"
-                onClick={onSwitchToPortalLogin}
-                className="font-medium text-[#0E7C70] hover:underline"
-              >
-                Vous êtes client ? Accéder au Portail Client séparé
-              </button>
-            ) : null}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-[#525D70]">
+          {mode === 'auth' && portalIntent && onSwitchToInternalLogin ? (
+            <button
+              type="button"
+              onClick={onSwitchToInternalLogin}
+              className="font-medium text-[#101827] hover:underline"
+            >
+              Accès collaborateur CRM interne
+            </button>
+          ) : mode === 'auth' && !portalIntent && onSwitchToPortalLogin ? (
+            <button
+              type="button"
+              onClick={onSwitchToPortalLogin}
+              className="font-medium text-[#0E7C70] hover:underline"
+            >
+              Vous êtes client ? Accéder au Portail Client séparé
+            </button>
+          ) : null}
+
+          {onOpenStatusPage && (
+            <button
+              type="button"
+              onClick={onOpenStatusPage}
+              className="inline-flex items-center gap-1 text-[#525D70] hover:text-[#101827] hover:underline"
+            >
+              <Activity className="h-3.5 w-3.5 text-[#0E7C70]" />
+              <span>État du service</span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
