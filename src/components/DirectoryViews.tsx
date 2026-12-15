@@ -9,6 +9,14 @@ import {
   IndividualSegment,
   RecordEntityType,
 } from '../types/crm';
+import {
+  Button,
+  EmptyState,
+  PageHeader,
+  SegmentedControl,
+  SurfaceCard,
+  inputBaseClass,
+} from './ui/DesignSystem';
 
 interface CommonDirectoryProps {
   onOpenRecord: (
@@ -49,12 +57,12 @@ export function CompaniesDirectoryView({
     });
   }, [companies, search, statusFilter]);
 
-  const statuses: Array<'Toutes' | CompanyStatus> = [
-    'Toutes',
-    'Actif',
-    'Prospect',
-    'Partenaire',
-    'En pause',
+  const statuses: Array<{ value: 'Toutes' | CompanyStatus; label: string }> = [
+    { value: 'Toutes', label: 'Toutes' },
+    { value: 'Actif', label: 'Actif' },
+    { value: 'Prospect', label: 'Prospect' },
+    { value: 'Partenaire', label: 'Partenaire' },
+    { value: 'En pause', label: 'En pause' },
   ];
 
   const formatRevenue = (amount: number) =>
@@ -66,86 +74,62 @@ export function CompaniesDirectoryView({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#101827]">
-            Entreprises (B2B)
-          </h1>
-          <p className="mt-0.5 text-sm text-[#525D70]">
-            Comptes professionnels rattachés à l’organisation courante.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onCreateClick}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#101827] px-4 py-2 text-xs font-medium text-white hover:bg-[#1E293B] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-        >
-          <Plus className="h-3.5 w-3.5 text-[#32CDBB]" />
-          <span>Nouvelle entreprise</span>
-        </button>
-      </div>
+      <PageHeader
+        title="Entreprises (B2B)"
+        description="Comptes professionnels rattachés à l’organisation courante."
+        actions={
+          <Button variant="primary" onClick={onCreateClick}>
+            <Plus className="h-3.5 w-3.5 text-[#32CDBB]" />
+            <span>Nouvelle entreprise</span>
+          </Button>
+        }
+      />
 
       {/* Filters toolbar */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="relative w-full md:max-w-xs">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737E91]"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#525D70]"
           />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher nom, secteur, SIRET, ville..."
-            className="w-full rounded-lg border border-[#E2E0D8] bg-white py-2 pl-9 pr-3 text-sm text-[#101827] placeholder:text-[#737E91] outline-none focus-visible:border-[#0E7C70] focus-visible:ring-1 focus-visible:ring-[#0E7C70]"
+            className={`${inputBaseClass} pl-9`}
           />
         </div>
 
-        <div
-          role="group"
-          aria-label="Filtrer par statut d’entreprise"
-          className="flex items-center gap-1 overflow-x-auto rounded-lg border border-[#E2E0D8] bg-[#FAF9F6] p-1"
-        >
-          {statuses.map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                statusFilter === st
-                  ? 'bg-white text-[#101827] shadow-xs'
-                  : 'text-[#525D70] hover:text-[#101827]'
-              }`}
-            >
-              {st}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Filtrer par statut d’entreprise"
+          value={statusFilter}
+          options={statuses}
+          onChange={setStatusFilter}
+        />
       </div>
 
       {/* Data table */}
-      <div className="rounded-xl border border-[#E2E0D8] bg-white overflow-hidden">
+      <SurfaceCard>
         {filtered.length === 0 ? (
-          <div className="px-6 py-12 text-center">
-            <p className="text-sm font-medium text-[#101827]">
-              Aucune entreprise ne correspond à ces critères.
-            </p>
-            <p className="mt-1 text-xs text-[#525D70]">
-              Modifiez votre filtre ou créez une fiche entreprise dans cette organisation.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setStatusFilter('Toutes');
-              }}
-              className="mt-4 rounded-lg border border-[#E2E0D8] px-3 py-1.5 text-xs font-medium text-[#101827] hover:bg-[#F4F3EF] transition-colors"
-            >
-              Réinitialiser les filtres
-            </button>
-          </div>
+          <EmptyState
+            title="Aucune entreprise ne correspond à ces critères."
+            description="Modifiez votre filtre ou créez une fiche entreprise dans cette organisation."
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setSearch('');
+                  setStatusFilter('Toutes');
+                }}
+              >
+                Réinitialiser les filtres
+              </Button>
+            }
+          />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto orvex-scroll">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E0D8] bg-[#FAF9F6] text-[12px] font-medium text-[#525D70]">
@@ -203,7 +187,7 @@ export function CompaniesDirectoryView({
             </table>
           </div>
         )}
-      </div>
+      </SurfaceCard>
     </div>
   );
 }
@@ -234,93 +218,71 @@ export function IndividualsDirectoryView({
     });
   }, [individuals, search, segmentFilter]);
 
-  const segments: Array<'Tous' | IndividualSegment> = [
-    'Tous',
-    'Client',
-    'Prospect',
-    'VIP',
-    'Ancien client',
+  const segments: Array<{ value: 'Tous' | IndividualSegment; label: string }> = [
+    { value: 'Tous', label: 'Tous' },
+    { value: 'Client', label: 'Client' },
+    { value: 'Prospect', label: 'Prospect' },
+    { value: 'VIP', label: 'VIP' },
+    { value: 'Ancien client', label: 'Ancien client' },
   ];
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#101827]">
-            Particuliers (B2C)
-          </h1>
-          <p className="mt-0.5 text-sm text-[#525D70]">
-            Personnes physiques suivies directement sans rattachement entreprise.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onCreateClick}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#101827] px-4 py-2 text-xs font-medium text-white hover:bg-[#1E293B] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-        >
-          <Plus className="h-3.5 w-3.5 text-[#32CDBB]" />
-          <span>Nouveau particulier</span>
-        </button>
-      </div>
+      <PageHeader
+        title="Particuliers (B2C)"
+        description="Personnes physiques suivies directement sans rattachement entreprise."
+        actions={
+          <Button variant="primary" onClick={onCreateClick}>
+            <Plus className="h-3.5 w-3.5 text-[#32CDBB]" />
+            <span>Nouveau particulier</span>
+          </Button>
+        }
+      />
 
       {/* Filters */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="relative w-full md:max-w-xs">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737E91]"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#525D70]"
           />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher nom, email, ville..."
-            className="w-full rounded-lg border border-[#E2E0D8] bg-white py-2 pl-9 pr-3 text-sm text-[#101827] placeholder:text-[#737E91] outline-none focus-visible:border-[#0E7C70] focus-visible:ring-1 focus-visible:ring-[#0E7C70]"
+            className={`${inputBaseClass} pl-9`}
           />
         </div>
 
-        <div
-          role="group"
-          aria-label="Filtrer par segment particulier"
-          className="flex items-center gap-1 overflow-x-auto rounded-lg border border-[#E2E0D8] bg-[#FAF9F6] p-1"
-        >
-          {segments.map((seg) => (
-            <button
-              key={seg}
-              type="button"
-              onClick={() => setSegmentFilter(seg)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                segmentFilter === seg
-                  ? 'bg-white text-[#101827] shadow-xs'
-                  : 'text-[#525D70] hover:text-[#101827]'
-              }`}
-            >
-              {seg}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Filtrer par segment particulier"
+          value={segmentFilter}
+          options={segments}
+          onChange={setSegmentFilter}
+        />
       </div>
 
       {/* Table */}
-      <div className="rounded-xl border border-[#E2E0D8] bg-white overflow-hidden">
+      <SurfaceCard>
         {filtered.length === 0 ? (
-          <div className="px-6 py-12 text-center">
-            <p className="text-sm font-medium text-[#101827]">
-              Aucun particulier ne correspond à ces critères.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setSegmentFilter('Tous');
-              }}
-              className="mt-4 rounded-lg border border-[#E2E0D8] px-3 py-1.5 text-xs font-medium text-[#101827] hover:bg-[#F4F3EF] transition-colors"
-            >
-              Réinitialiser les filtres
-            </button>
-          </div>
+          <EmptyState
+            title="Aucun particulier ne correspond à ces critères."
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setSearch('');
+                  setSegmentFilter('Tous');
+                }}
+              >
+                Réinitialiser les filtres
+              </Button>
+            }
+          />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto orvex-scroll">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E0D8] bg-[#FAF9F6] text-[12px] font-medium text-[#525D70]">
@@ -371,7 +333,7 @@ export function IndividualsDirectoryView({
             </table>
           </div>
         )}
-      </div>
+      </SurfaceCard>
     </div>
   );
 }
@@ -424,84 +386,65 @@ export function ContactsDirectoryView({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#101827]">
-            Contacts B2B
-          </h1>
-          <p className="mt-0.5 text-sm text-[#525D70]">
-            Interlocuteurs rattachés à une ou plusieurs entreprises avec un rôle distinct par
-            société.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onCreateClick}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#101827] px-4 py-2 text-xs font-medium text-white hover:bg-[#1E293B] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-        >
-          <Plus className="h-3.5 w-3.5 text-[#32CDBB]" />
-          <span>Nouveau contact</span>
-        </button>
-      </div>
+      <PageHeader
+        title="Contacts B2B"
+        description="Interlocuteurs rattachés à une ou plusieurs entreprises avec un rôle distinct par société."
+        actions={
+          <Button variant="primary" onClick={onCreateClick}>
+            <Plus className="h-3.5 w-3.5 text-[#32CDBB]" />
+            <span>Nouveau contact</span>
+          </Button>
+        }
+      />
 
       {/* Filters */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="relative w-full md:max-w-xs">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737E91]"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#525D70]"
           />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher contact, entreprise, rôle..."
-            className="w-full rounded-lg border border-[#E2E0D8] bg-white py-2 pl-9 pr-3 text-sm text-[#101827] placeholder:text-[#737E91] outline-none focus-visible:border-[#0E7C70] focus-visible:ring-1 focus-visible:ring-[#0E7C70]"
+            className={`${inputBaseClass} pl-9`}
           />
         </div>
 
-        <div
-          role="group"
-          aria-label="Filtrer par nombre d’entreprises associées"
-          className="flex items-center gap-1 overflow-x-auto rounded-lg border border-[#E2E0D8] bg-[#FAF9F6] p-1"
-        >
-          {(['Tous', 'Multi-entreprises', 'Mono-entreprise'] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setAffiliationFilter(mode)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                affiliationFilter === mode
-                  ? 'bg-white text-[#101827] shadow-xs'
-                  : 'text-[#525D70] hover:text-[#101827]'
-              }`}
-            >
-              {mode}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Filtrer par nombre d’entreprises associées"
+          value={affiliationFilter}
+          options={[
+            { value: 'Tous', label: 'Tous' },
+            { value: 'Multi-entreprises', label: 'Multi-entreprises' },
+            { value: 'Mono-entreprise', label: 'Mono-entreprise' },
+          ]}
+          onChange={setAffiliationFilter}
+        />
       </div>
 
       {/* Contacts Table */}
-      <div className="rounded-xl border border-[#E2E0D8] bg-white overflow-hidden">
+      <SurfaceCard>
         {filtered.length === 0 ? (
-          <div className="px-6 py-12 text-center">
-            <p className="text-sm font-medium text-[#101827]">
-              Aucun contact ne correspond à ces critères.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setAffiliationFilter('Tous');
-              }}
-              className="mt-4 rounded-lg border border-[#E2E0D8] px-3 py-1.5 text-xs font-medium text-[#101827] hover:bg-[#F4F3EF] transition-colors"
-            >
-              Réinitialiser les filtres
-            </button>
-          </div>
+          <EmptyState
+            title="Aucun contact ne correspond à ces critères."
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setSearch('');
+                  setAffiliationFilter('Tous');
+                }}
+              >
+                Réinitialiser les filtres
+              </Button>
+            }
+          />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto orvex-scroll">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E2E0D8] bg-[#FAF9F6] text-[12px] font-medium text-[#525D70]">
@@ -538,7 +481,7 @@ export function ContactsDirectoryView({
                       </td>
                       <td className="py-3.5 px-4 align-top">
                         {contactLinks.length === 0 ? (
-                          <span className="text-xs text-[#737E91]">
+                          <span className="text-xs text-[#525D70]">
                             Aucune entreprise associée
                           </span>
                         ) : (
@@ -576,7 +519,7 @@ export function ContactsDirectoryView({
             </table>
           </div>
         )}
-      </div>
+      </SurfaceCard>
     </div>
   );
 }

@@ -12,27 +12,65 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
+import { Invoice, ManualPayment, Quote } from '../types/billing';
 import {
+  ClientPortalAccount,
   Company,
   Contact,
   ContactCompanyLink,
   CreateContactCompanyLinkInput,
   CreateInteractionInput,
+  CreateTaskInput,
   CrmInteraction,
+  CrmTask,
   Individual,
   InteractionChannel,
+  InteractionScope,
+  Lead,
   OpenRecordTab,
+  Opportunity,
+  OpportunityStage,
+  PortalAccessStatus,
+  PortalMessage,
   RecordEntityType,
+  TaskStatus,
+  TeamMember,
 } from '../types/crm';
+import { EntityBillingTab } from './EntityBillingTab';
+import {
+  EntityPipelineTab,
+  EntityPortalTab,
+  EntityTasksTab,
+} from './EntityTabsExtras';
+import {
+  AlertBanner,
+  Button,
+  CardSectionHeader,
+  EmptyState,
+  FormField,
+  SurfaceCard,
+  inputBaseClass,
+  selectBaseClass,
+} from './ui/DesignSystem';
 
 interface RecordSheetProps {
   tab: OpenRecordTab;
   organizationId: string;
+  currentUser: TeamMember;
   companies: Company[];
   individuals: Individual[];
   contacts: Contact[];
   links: ContactCompanyLink[];
   interactions: CrmInteraction[];
+  leads: Lead[];
+  opportunities: Opportunity[];
+  tasks: CrmTask[];
+  teamMembers: TeamMember[];
+  portalAccounts: ClientPortalAccount[];
+  portalMessagesByAccount: Record<string, PortalMessage[]>;
+  quotes: Quote[];
+  invoices: Invoice[];
+  payments: ManualPayment[];
   onBackToList: () => void;
   onOpenRecord: (
     entityType: RecordEntityType,
@@ -43,25 +81,81 @@ interface RecordSheetProps {
   onLinkContactToCompany: (input: CreateContactCompanyLinkInput) => Promise<void>;
   onRemoveLink: (linkId: string) => Promise<void>;
   onCreateInteraction: (input: CreateInteractionInput) => Promise<void>;
+  onUpdateOpportunityStage: (
+    opportunityId: string,
+    stage: OpportunityStage
+  ) => Promise<void>;
+  onConvertLead: (leadId: string) => Promise<void>;
+  onCreateTask: (input: CreateTaskInput) => Promise<void>;
+  onUpdateTaskStatus: (taskId: string, status: TaskStatus) => Promise<void>;
+  onUpdatePortalAccountStatus: (
+    portalAccountId: string,
+    status: PortalAccessStatus
+  ) => Promise<void>;
+  onCreatePortalAccount: (params: {
+    scope: InteractionScope;
+    companyId?: string;
+    contactId?: string;
+    individualId?: string;
+  }) => Promise<void>;
+  onSendEnterpriseMessage: (portalAccountId: string, body: string) => Promise<void>;
+  onOpenClientPortal: (portalAccountId?: string) => void;
+  onCreateQuoteFromOpportunity: (opportunityId: string) => Promise<void>;
+  onConvertQuoteToInvoice: (quoteId: string) => Promise<void>;
+  onOpenBillingModule: () => void;
 }
 
-type CompanySubTab = 'overview' | 'contacts' | 'interactions';
-type IndividualSubTab = 'overview' | 'interactions';
-type ContactSubTab = 'overview' | 'companies' | 'interactions';
+type CompanySubTab =
+  | 'overview'
+  | 'contacts'
+  | 'pipeline'
+  | 'billing'
+  | 'interactions'
+  | 'tasks'
+  | 'portal';
+type IndividualSubTab =
+  | 'overview'
+  | 'pipeline'
+  | 'billing'
+  | 'interactions'
+  | 'tasks'
+  | 'portal';
+type ContactSubTab = 'overview' | 'companies' | 'pipeline' | 'interactions' | 'tasks';
 
 export function RecordSheet({
   tab,
   organizationId,
+  currentUser,
   companies,
   individuals,
   contacts,
   links,
   interactions,
+  leads,
+  opportunities,
+  tasks,
+  teamMembers,
+  portalAccounts,
+  portalMessagesByAccount,
+  quotes,
+  invoices,
+  payments,
   onBackToList,
   onOpenRecord,
   onLinkContactToCompany,
   onRemoveLink,
   onCreateInteraction,
+  onUpdateOpportunityStage,
+  onConvertLead,
+  onCreateTask,
+  onUpdateTaskStatus,
+  onUpdatePortalAccountStatus,
+  onCreatePortalAccount,
+  onSendEnterpriseMessage,
+  onOpenClientPortal,
+  onCreateQuoteFromOpportunity,
+  onConvertQuoteToInvoice,
+  onOpenBillingModule,
 }: RecordSheetProps) {
   const [companySubTab, setCompanySubTab] = useState<CompanySubTab>('overview');
   const [individualSubTab, setIndividualSubTab] = useState<IndividualSubTab>('overview');
@@ -81,11 +175,22 @@ export function RecordSheet({
     }
     return (
       <CompanyRecordView
+        key={company.id}
         company={company}
         organizationId={organizationId}
+        currentUser={currentUser}
         allContacts={contacts}
         links={links}
         interactions={interactions}
+        leads={leads}
+        opportunities={opportunities}
+        tasks={tasks}
+        teamMembers={teamMembers}
+        portalAccounts={portalAccounts}
+        portalMessagesByAccount={portalMessagesByAccount}
+        quotes={quotes}
+        invoices={invoices}
+        payments={payments}
         subTab={companySubTab}
         onSelectSubTab={setCompanySubTab}
         onBackToList={onBackToList}
@@ -93,6 +198,17 @@ export function RecordSheet({
         onLinkContactToCompany={onLinkContactToCompany}
         onRemoveLink={onRemoveLink}
         onCreateInteraction={onCreateInteraction}
+        onUpdateOpportunityStage={onUpdateOpportunityStage}
+        onConvertLead={onConvertLead}
+        onCreateTask={onCreateTask}
+        onUpdateTaskStatus={onUpdateTaskStatus}
+        onUpdatePortalAccountStatus={onUpdatePortalAccountStatus}
+        onCreatePortalAccount={onCreatePortalAccount}
+        onSendEnterpriseMessage={onSendEnterpriseMessage}
+        onOpenClientPortal={onOpenClientPortal}
+        onCreateQuoteFromOpportunity={onCreateQuoteFromOpportunity}
+        onConvertQuoteToInvoice={onConvertQuoteToInvoice}
+        onOpenBillingModule={onOpenBillingModule}
       />
     );
   }
@@ -104,13 +220,35 @@ export function RecordSheet({
     }
     return (
       <IndividualRecordView
+        key={individual.id}
         individual={individual}
         organizationId={organizationId}
+        currentUser={currentUser}
         interactions={interactions}
+        leads={leads}
+        opportunities={opportunities}
+        tasks={tasks}
+        teamMembers={teamMembers}
+        portalAccounts={portalAccounts}
+        portalMessagesByAccount={portalMessagesByAccount}
+        quotes={quotes}
+        invoices={invoices}
+        payments={payments}
         subTab={individualSubTab}
         onSelectSubTab={setIndividualSubTab}
         onBackToList={onBackToList}
         onCreateInteraction={onCreateInteraction}
+        onUpdateOpportunityStage={onUpdateOpportunityStage}
+        onConvertLead={onConvertLead}
+        onCreateTask={onCreateTask}
+        onUpdateTaskStatus={onUpdateTaskStatus}
+        onUpdatePortalAccountStatus={onUpdatePortalAccountStatus}
+        onCreatePortalAccount={onCreatePortalAccount}
+        onSendEnterpriseMessage={onSendEnterpriseMessage}
+        onOpenClientPortal={onOpenClientPortal}
+        onCreateQuoteFromOpportunity={onCreateQuoteFromOpportunity}
+        onConvertQuoteToInvoice={onConvertQuoteToInvoice}
+        onOpenBillingModule={onOpenBillingModule}
       />
     );
   }
@@ -121,49 +259,67 @@ export function RecordSheet({
   }
   return (
     <ContactRecordView
+      key={contact.id}
       contact={contact}
       organizationId={organizationId}
       allCompanies={companies}
       links={links}
       interactions={interactions}
+      leads={leads}
+      opportunities={opportunities}
+      tasks={tasks}
+      teamMembers={teamMembers}
       subTab={contactSubTab}
       onSelectSubTab={setContactSubTab}
       onBackToList={onBackToList}
       onOpenRecord={onOpenRecord}
       onLinkContactToCompany={onLinkContactToCompany}
       onRemoveLink={onRemoveLink}
+      onUpdateOpportunityStage={onUpdateOpportunityStage}
+      onConvertLead={onConvertLead}
+      onCreateTask={onCreateTask}
+      onUpdateTaskStatus={onUpdateTaskStatus}
+      onCreateQuoteFromOpportunity={onCreateQuoteFromOpportunity}
     />
   );
 }
 
 function MissingRecordState({ onBack }: { onBack: () => void }) {
   return (
-    <div className="rounded-xl border border-[#E2E0D8] bg-white p-8 text-center">
-      <p className="text-sm font-medium text-[#101827]">
-        Cette fiche n’est plus disponible dans l’organisation active.
-      </p>
-      <button
-        type="button"
-        onClick={onBack}
-        className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#E2E0D8] px-3 py-1.5 text-xs font-medium text-[#101827] hover:bg-[#F4F3EF]"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        Retour à la liste
-      </button>
-    </div>
+    <SurfaceCard padded>
+      <EmptyState
+        title="Cette fiche n’est plus disponible dans l’organisation active."
+        action={
+          <Button variant="secondary" size="sm" onClick={onBack}>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Retour à la liste</span>
+          </Button>
+        }
+      />
+    </SurfaceCard>
   );
 }
 
 /* ============================================================================
- * 1. FICHE ENTREPRISE (ONGLETS : APERÇU / CONTACTS ASSOCIÉS / INTERACTIONS B2B)
+ * 1. FICHE ENTREPRISE (ONGLETS : APERÇU / CONTACTS / PIPELINE / B2B / TÂCHES / PORTAIL)
  * ========================================================================== */
 
 interface CompanyRecordViewProps {
   company: Company;
   organizationId: string;
+  currentUser: TeamMember;
   allContacts: Contact[];
   links: ContactCompanyLink[];
   interactions: CrmInteraction[];
+  leads: Lead[];
+  opportunities: Opportunity[];
+  tasks: CrmTask[];
+  teamMembers: TeamMember[];
+  portalAccounts: ClientPortalAccount[];
+  portalMessagesByAccount: Record<string, PortalMessage[]>;
+  quotes: Quote[];
+  invoices: Invoice[];
+  payments: ManualPayment[];
   subTab: CompanySubTab;
   onSelectSubTab: (tab: CompanySubTab) => void;
   onBackToList: () => void;
@@ -171,14 +327,35 @@ interface CompanyRecordViewProps {
   onLinkContactToCompany: RecordSheetProps['onLinkContactToCompany'];
   onRemoveLink: RecordSheetProps['onRemoveLink'];
   onCreateInteraction: RecordSheetProps['onCreateInteraction'];
+  onUpdateOpportunityStage: RecordSheetProps['onUpdateOpportunityStage'];
+  onConvertLead: RecordSheetProps['onConvertLead'];
+  onCreateTask: RecordSheetProps['onCreateTask'];
+  onUpdateTaskStatus: RecordSheetProps['onUpdateTaskStatus'];
+  onUpdatePortalAccountStatus: RecordSheetProps['onUpdatePortalAccountStatus'];
+  onCreatePortalAccount: RecordSheetProps['onCreatePortalAccount'];
+  onSendEnterpriseMessage: RecordSheetProps['onSendEnterpriseMessage'];
+  onOpenClientPortal: RecordSheetProps['onOpenClientPortal'];
+  onCreateQuoteFromOpportunity: RecordSheetProps['onCreateQuoteFromOpportunity'];
+  onConvertQuoteToInvoice: RecordSheetProps['onConvertQuoteToInvoice'];
+  onOpenBillingModule: RecordSheetProps['onOpenBillingModule'];
 }
 
 function CompanyRecordView({
   company,
   organizationId,
+  currentUser,
   allContacts,
   links,
   interactions,
+  leads,
+  opportunities,
+  tasks,
+  teamMembers,
+  portalAccounts,
+  portalMessagesByAccount,
+  quotes,
+  invoices,
+  payments,
   subTab,
   onSelectSubTab,
   onBackToList,
@@ -186,6 +363,17 @@ function CompanyRecordView({
   onLinkContactToCompany,
   onRemoveLink,
   onCreateInteraction,
+  onUpdateOpportunityStage,
+  onConvertLead,
+  onCreateTask,
+  onUpdateTaskStatus,
+  onUpdatePortalAccountStatus,
+  onCreatePortalAccount,
+  onSendEnterpriseMessage,
+  onOpenClientPortal,
+  onCreateQuoteFromOpportunity,
+  onConvertQuoteToInvoice,
+  onOpenBillingModule,
 }: CompanyRecordViewProps) {
   const companyLinks = links.filter((l) => l.companyId === company.id);
   const linkedContacts = companyLinks
@@ -202,12 +390,28 @@ function CompanyRecordView({
   const companyInteractions = interactions.filter(
     (i) => i.scope === 'B2B' && i.companyId === company.id
   );
+  const companyLeads = leads.filter(
+    (l) => l.segment === 'B2B' && l.companyId === company.id
+  );
+  const companyOpportunities = opportunities.filter(
+    (o) => o.segment === 'B2B' && o.companyId === company.id
+  );
+  const companyTasks = tasks.filter(
+    (t) => t.linkedEntityType === 'company' && t.linkedEntityId === company.id
+  );
+  const companyQuotes = quotes.filter(
+    (q) => q.segment === 'B2B' && q.companyId === company.id
+  );
+  const companyInvoices = invoices.filter(
+    (inv) => inv.segment === 'B2B' && inv.companyId === company.id
+  );
 
   // Link contact form
   const [selectedContactId, setSelectedContactId] = useState(availableContacts[0]?.id ?? '');
   const [roleInput, setRoleInput] = useState('');
   const [deptInput, setDeptInput] = useState('');
   const [isPrimaryInput, setIsPrimaryInput] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
 
   // Interaction B2B form
   const [b2bContactId, setB2bContactId] = useState(linkedContacts[0]?.contact.id ?? '');
@@ -224,22 +428,43 @@ function CompanyRecordView({
     if (!linkedContacts.some((lc) => lc.contact.id === b2bContactId)) {
       setB2bContactId(linkedContacts[0]?.contact.id ?? '');
     }
-  }, [company.id, linkedContacts.length]);
+  }, [company.id, linkedContacts.length, b2bContactId]);
 
   const handleAddContactLink = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedContactId || !roleInput.trim()) return;
-    await onLinkContactToCompany({
-      organizationId,
-      companyId: company.id,
-      contactId: selectedContactId,
-      role: roleInput.trim(),
-      department: deptInput.trim() || 'Général',
-      isPrimary: isPrimaryInput,
-    });
-    setRoleInput('');
-    setDeptInput('');
-    setIsPrimaryInput(false);
+    setLinkError(null);
+    if (!selectedContactId || !roleInput.trim()) {
+      setLinkError('Veuillez sélectionner un contact et saisir son rôle dans cette entreprise.');
+      return;
+    }
+    try {
+      await onLinkContactToCompany({
+        organizationId,
+        companyId: company.id,
+        contactId: selectedContactId,
+        role: roleInput.trim(),
+        department: deptInput.trim() || 'Général',
+        isPrimary: isPrimaryInput,
+      });
+      setRoleInput('');
+      setDeptInput('');
+      setIsPrimaryInput(false);
+    } catch (err) {
+      setLinkError(
+        err instanceof Error ? err.message : 'Erreur lors du rattachement du contact.'
+      );
+    }
+  };
+
+  const handleDetachContact = async (linkId: string) => {
+    setLinkError(null);
+    try {
+      await onRemoveLink(linkId);
+    } catch (err) {
+      setLinkError(
+        err instanceof Error ? err.message : 'Impossible de détacher ce contact.'
+      );
+    }
   };
 
   const handleAddB2BInteraction = async (e: FormEvent) => {
@@ -247,23 +472,31 @@ function CompanyRecordView({
     setB2bError(null);
     if (!b2bContactId) {
       setB2bError(
-        'Règle B2B : vous devez sélectionner un contact associé à cette entreprise.'
+        'Erreur B2B : vous devez sélectionner un contact associé à cette entreprise.'
       );
       return;
     }
-    await onCreateInteraction({
-      organizationId,
-      scope: 'B2B',
-      companyId: company.id,
-      contactId: b2bContactId,
-      channel: b2bChannel,
-      subject: b2bSubject.trim(),
-      summary: b2bSummary.trim(),
-      occurredAt: new Date().toISOString().slice(0, 10),
-      authorName: 'Équipe ORVEX',
-    });
-    setB2bSubject('');
-    setB2bSummary('');
+    try {
+      await onCreateInteraction({
+        organizationId,
+        scope: 'B2B',
+        companyId: company.id,
+        contactId: b2bContactId,
+        channel: b2bChannel,
+        subject: b2bSubject.trim(),
+        summary: b2bSummary.trim(),
+        occurredAt: new Date().toISOString().slice(0, 10),
+        authorName: currentUser.name || 'Équipe ORVEX',
+      });
+      setB2bSubject('');
+      setB2bSummary('');
+    } catch (err) {
+      setB2bError(
+        err instanceof Error
+          ? err.message
+          : 'Erreur B2B lors de l’enregistrement de l’interaction.'
+      );
+    }
   };
 
   const formatRevenue = (amount: number) =>
@@ -276,9 +509,9 @@ function CompanyRecordView({
   return (
     <div className="space-y-6">
       {/* Record Header */}
-      <div className="rounded-xl border border-[#E2E0D8] bg-white p-6">
+      <SurfaceCard padded>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <button
               type="button"
               onClick={onBackToList}
@@ -287,7 +520,7 @@ function CompanyRecordView({
               <ArrowLeft className="h-3.5 w-3.5" />
               Retour à la liste
             </button>
-            <div className="flex items-center gap-2.5 text-xs text-[#0E7C70] font-medium">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#0E7C70] font-medium">
               <Building2 className="h-4 w-4" />
               <span>Fiche Entreprise (B2B)</span>
               <span aria-hidden="true">·</span>
@@ -313,7 +546,7 @@ function CompanyRecordView({
         <div
           role="tablist"
           aria-label="Onglets de la fiche entreprise"
-          className="mt-6 flex items-center gap-1 border-t border-[#E2E0D8] pt-4 overflow-x-auto"
+          className="mt-6 flex items-center gap-1 border-t border-[#E2E0D8] pt-4 overflow-x-auto orvex-scroll"
         >
           <SheetTabButton
             active={subTab === 'overview'}
@@ -326,17 +559,41 @@ function CompanyRecordView({
             label={`Contacts associés (${linkedContacts.length})`}
           />
           <SheetTabButton
+            active={subTab === 'pipeline'}
+            onClick={() => onSelectSubTab('pipeline')}
+            label={`Pipeline & Prospects (${companyOpportunities.length + companyLeads.length})`}
+          />
+          <SheetTabButton
+            active={subTab === 'billing'}
+            onClick={() => onSelectSubTab('billing')}
+            label={`Ventes & Facturation (${companyQuotes.length + companyInvoices.length})`}
+          />
+          <SheetTabButton
             active={subTab === 'interactions'}
             onClick={() => onSelectSubTab('interactions')}
             label={`Interactions B2B (${companyInteractions.length})`}
           />
+          <SheetTabButton
+            active={subTab === 'tasks'}
+            onClick={() => onSelectSubTab('tasks')}
+            label={`Tâches (${companyTasks.length})`}
+          />
+          <SheetTabButton
+            active={subTab === 'portal'}
+            onClick={() => onSelectSubTab('portal')}
+            label={`Portail & Accès (${
+              portalAccounts.filter(
+                (a) => a.scope === 'B2B' && a.companyId === company.id
+              ).length
+            })`}
+          />
         </div>
-      </div>
+      </SurfaceCard>
 
       {/* Sub-tab Content */}
       {subTab === 'overview' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 rounded-xl border border-[#E2E0D8] bg-white p-6 space-y-5">
+          <SurfaceCard padded className="lg:col-span-2 space-y-5">
             <h2 className="text-base font-semibold text-[#101827]">
               Informations générales
             </h2>
@@ -363,7 +620,7 @@ function CompanyRecordView({
               </div>
               <div>
                 <dt className="text-xs text-[#525D70]">Email général</dt>
-                <dd className="mt-1 text-[#101827]">{company.email || '—'}</dd>
+                <dd className="mt-1 text-[#101827] break-all">{company.email || '—'}</dd>
               </div>
               <div>
                 <dt className="text-xs text-[#525D70]">Téléphone standard</dt>
@@ -373,14 +630,14 @@ function CompanyRecordView({
               </div>
             </dl>
             <div className="border-t border-[#E2E0D8] pt-4">
-              <h3 className="text-xs font-medium text-[#525D70]">Notes de compte</h3>
+              <h3 className="text-xs font-medium text-[#525D70]">Notes internes de compte</h3>
               <p className="mt-1.5 text-sm leading-relaxed text-[#101827]">
                 {company.notes || 'Aucune note saisie.'}
               </p>
             </div>
-          </div>
+          </SurfaceCard>
 
-          <div className="rounded-xl border border-[#E2E0D8] bg-white p-6 space-y-4">
+          <SurfaceCard padded className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-[#101827]">
                 Interlocuteurs clés
@@ -422,27 +679,29 @@ function CompanyRecordView({
                 ))}
               </ul>
             )}
-          </div>
+          </SurfaceCard>
         </div>
       )}
 
       {subTab === 'contacts' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 rounded-xl border border-[#E2E0D8] bg-white overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#E2E0D8]">
-              <h2 className="text-base font-semibold text-[#101827]">
-                Contacts rattachés et rôles dans {company.name}
-              </h2>
-              <p className="mt-0.5 text-xs text-[#525D70]">
-                Un contact peut également exercer d’autres rôles dans d’autres entreprises.
-              </p>
-            </div>
+          <SurfaceCard className="lg:col-span-2">
+            <CardSectionHeader
+              title={`Contacts rattachés et rôles dans ${company.name}`}
+              description="Un contact peut également exercer d’autres rôles dans d’autres entreprises."
+            />
+
+            {linkError && (
+              <div className="px-6 pt-4">
+                <AlertBanner tone="error">{linkError}</AlertBanner>
+              </div>
+            )}
 
             {linkedContacts.length === 0 ? (
-              <div className="p-8 text-center text-sm text-[#525D70]">
-                Aucun contact associé pour le moment. Utilisez le formulaire ci-contre pour en
-                rattacher un.
-              </div>
+              <EmptyState
+                title="Aucun contact associé pour le moment."
+                description="Utilisez le formulaire ci-contre pour en rattacher un."
+              />
             ) : (
               <div className="divide-y divide-[#E2E0D8]">
                 {linkedContacts.map(({ link, contact }) => (
@@ -450,8 +709,8 @@ function CompanyRecordView({
                     key={link.id}
                     className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between hover:bg-[#FAF9F6] transition-colors"
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() =>
@@ -479,121 +738,101 @@ function CompanyRecordView({
                           · {link.department} · depuis {link.since}
                         </span>
                       </p>
-                      <p className="mt-1 text-xs text-[#525D70] font-mono tabular-nums">
+                      <p className="mt-1 text-xs text-[#525D70] font-mono tabular-nums break-all">
                         {contact.email} · {contact.phone}
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onRemoveLink(link.id)}
-                      className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-md border border-[#E2E0D8] px-2.5 py-1.5 text-xs text-[#525D70] hover:border-red-300 hover:text-red-700 transition-colors"
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => void handleDetachContact(link.id)}
+                      className="self-start sm:self-auto"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       <span>Détacher</span>
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </SurfaceCard>
 
           {/* Associate existing contact form */}
-          <form
-            onSubmit={handleAddContactLink}
-            className="rounded-xl border border-[#E2E0D8] bg-white p-6 space-y-4 self-start"
-          >
-            <div className="flex items-center gap-2">
-              <Link2 className="h-4 w-4 text-[#0E7C70]" />
-              <h3 className="text-sm font-semibold text-[#101827]">
-                Associer un contact
-              </h3>
-            </div>
-            {availableContacts.length === 0 ? (
-              <p className="text-xs text-[#525D70]">
-                Tous les contacts de cette organisation sont déjà associés à {company.name}.
-              </p>
-            ) : (
-              <>
-                <div>
-                  <label className="block text-xs font-medium text-[#101827] mb-1">
-                    Contact existant *
+          <SurfaceCard padded className="self-start">
+            <form onSubmit={handleAddContactLink} className="space-y-4">
+              <div className="flex items-center gap-2">
+                <Link2 className="h-4 w-4 text-[#0E7C70]" />
+                <h3 className="text-sm font-semibold text-[#101827]">
+                  Associer un contact
+                </h3>
+              </div>
+              {availableContacts.length === 0 ? (
+                <p className="text-xs text-[#525D70]">
+                  Tous les contacts de cette organisation sont déjà associés à {company.name}.
+                </p>
+              ) : (
+                <>
+                  <FormField label="Contact existant" required>
+                    <select
+                      required
+                      value={selectedContactId}
+                      onChange={(e) => setSelectedContactId(e.target.value)}
+                      className={selectBaseClass}
+                    >
+                      {availableContacts.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.firstName} {c.lastName}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField label={`Rôle dans ${company.name}`} required>
+                    <input
+                      required
+                      value={roleInput}
+                      onChange={(e) => setRoleInput(e.target.value)}
+                      placeholder="Ex. Directeur financier"
+                      className={inputBaseClass}
+                    />
+                  </FormField>
+                  <FormField label="Département">
+                    <input
+                      value={deptInput}
+                      onChange={(e) => setDeptInput(e.target.value)}
+                      placeholder="Ex. Finance & Achats"
+                      className={inputBaseClass}
+                    />
+                  </FormField>
+                  <label className="flex items-center gap-2 text-xs text-[#101827] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isPrimaryInput}
+                      onChange={(e) => setIsPrimaryInput(e.target.checked)}
+                      className="rounded border-[#E2E0D8] accent-[#0E7C70]"
+                    />
+                    Définir comme interlocuteur principal
                   </label>
-                  <select
-                    required
-                    value={selectedContactId}
-                    onChange={(e) => setSelectedContactId(e.target.value)}
-                    className="w-full rounded-lg border border-[#E2E0D8] bg-white px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-                  >
-                    {availableContacts.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.firstName} {c.lastName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#101827] mb-1">
-                    Rôle dans {company.name} *
-                  </label>
-                  <input
-                    required
-                    value={roleInput}
-                    onChange={(e) => setRoleInput(e.target.value)}
-                    placeholder="Ex. Directeur financier"
-                    className="w-full rounded-lg border border-[#E2E0D8] px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#101827] mb-1">
-                    Département
-                  </label>
-                  <input
-                    value={deptInput}
-                    onChange={(e) => setDeptInput(e.target.value)}
-                    placeholder="Ex. Finance & Achats"
-                    className="w-full rounded-lg border border-[#E2E0D8] px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-                  />
-                </div>
-                <label className="flex items-center gap-2 text-xs text-[#101827]">
-                  <input
-                    type="checkbox"
-                    checked={isPrimaryInput}
-                    onChange={(e) => setIsPrimaryInput(e.target.checked)}
-                    className="rounded border-[#E2E0D8] accent-[#0E7C70]"
-                  />
-                  Définir comme interlocuteur principal
-                </label>
-                <button
-                  type="submit"
-                  className="w-full rounded-lg bg-[#101827] px-4 py-2 text-xs font-medium text-white hover:bg-[#1E293B] transition-colors"
-                >
-                  Associer avec ce rôle
-                </button>
-              </>
-            )}
-          </form>
+                  <Button type="submit" className="w-full">
+                    Associer avec ce rôle
+                  </Button>
+                </>
+              )}
+            </form>
+          </SurfaceCard>
         </div>
       )}
 
       {subTab === 'interactions' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 rounded-xl border border-[#E2E0D8] bg-white overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#E2E0D8]">
-              <h2 className="text-base font-semibold text-[#101827]">
-                Interactions B2B — {company.name}
-              </h2>
-              <p className="mt-0.5 text-xs text-[#525D70]">
-                Règle B2B active : chaque interaction lie obligatoirement{' '}
-                <strong className="text-[#101827]">{company.name}</strong> et un{' '}
-                <strong className="text-[#101827]">contact associé à cette entreprise</strong>.
-              </p>
-            </div>
+          <SurfaceCard className="lg:col-span-2">
+            <CardSectionHeader
+              title={`Interactions B2B — ${company.name}`}
+              description={`Règle B2B active : chaque interaction lie obligatoirement ${company.name} et un contact associé à cette entreprise.`}
+            />
 
             {companyInteractions.length === 0 ? (
-              <div className="p-8 text-center text-sm text-[#525D70]">
-                Aucune interaction B2B enregistrée pour cette entreprise.
-              </div>
+              <EmptyState title="Aucune interaction B2B enregistrée pour cette entreprise." />
             ) : (
               <div className="divide-y divide-[#E2E0D8]">
                 {companyInteractions.map((interaction) => {
@@ -640,163 +879,268 @@ function CompanyRecordView({
                 })}
               </div>
             )}
-          </div>
+          </SurfaceCard>
 
-          <form
-            onSubmit={handleAddB2BInteraction}
-            className="rounded-xl border border-[#E2E0D8] bg-white p-6 space-y-4 self-start"
-          >
-            <div className="flex items-center gap-2">
-              <MessageSquarePlus className="h-4 w-4 text-[#0E7C70]" />
-              <h3 className="text-sm font-semibold text-[#101827]">
-                Nouvelle interaction B2B
-              </h3>
-            </div>
-            <p className="text-xs text-[#525D70]">
-              Entreprise cible : <strong className="text-[#101827]">{company.name}</strong>
-            </p>
-
-            {linkedContacts.length === 0 ? (
-              <div className="rounded-lg border border-[#E2E0D8] bg-[#FAF9F6] p-3 text-xs text-[#525D70]">
-                Aucun contact associé à cette entreprise. Associez d’abord un contact dans
-                l’onglet « Contacts associés » pour respecter la règle B2B.
+          <SurfaceCard padded className="self-start">
+            <form onSubmit={handleAddB2BInteraction} className="space-y-4">
+              <div className="flex items-center gap-2">
+                <MessageSquarePlus className="h-4 w-4 text-[#0E7C70]" />
+                <h3 className="text-sm font-semibold text-[#101827]">
+                  Nouvelle interaction B2B
+                </h3>
               </div>
-            ) : (
-              <>
-                <div>
-                  <label className="block text-xs font-medium text-[#101827] mb-1">
-                    Contact associé obligatoire *
-                  </label>
-                  <select
-                    required
-                    value={b2bContactId}
-                    onChange={(e) => setB2bContactId(e.target.value)}
-                    className="w-full rounded-lg border border-[#E2E0D8] bg-white px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-                  >
-                    {linkedContacts.map(({ contact, link }) => (
-                      <option key={contact.id} value={contact.id}>
-                        {contact.firstName} {contact.lastName} — {link.role}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <p className="text-xs text-[#525D70]">
+                Entreprise cible : <strong className="text-[#101827]">{company.name}</strong>
+              </p>
 
-                <div>
-                  <label className="block text-xs font-medium text-[#101827] mb-1">
-                    Canal
-                  </label>
-                  <select
-                    value={b2bChannel}
-                    onChange={(e) =>
-                      setB2bChannel(e.target.value as InteractionChannel)
-                    }
-                    className="w-full rounded-lg border border-[#E2E0D8] bg-white px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-                  >
-                    <option value="Email">Email</option>
-                    <option value="Téléphone">Téléphone</option>
-                    <option value="Réunion">Réunion</option>
-                    <option value="Note interne">Note interne</option>
-                  </select>
-                </div>
+              {linkedContacts.length === 0 ? (
+                <AlertBanner tone="info">
+                  Aucun contact associé à cette entreprise. Associez d’abord un contact dans
+                  l’onglet « Contacts associés » pour respecter la règle B2B.
+                </AlertBanner>
+              ) : (
+                <>
+                  <FormField label="Contact associé obligatoire" required>
+                    <select
+                      required
+                      value={b2bContactId}
+                      onChange={(e) => setB2bContactId(e.target.value)}
+                      className={selectBaseClass}
+                    >
+                      {linkedContacts.map(({ contact, link }) => (
+                        <option key={contact.id} value={contact.id}>
+                          {contact.firstName} {contact.lastName} — {link.role}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
 
-                <div>
-                  <label className="block text-xs font-medium text-[#101827] mb-1">
-                    Objet *
-                  </label>
-                  <input
-                    required
-                    value={b2bSubject}
-                    onChange={(e) => setB2bSubject(e.target.value)}
-                    placeholder="Ex. Point contrat annuel"
-                    className="w-full rounded-lg border border-[#E2E0D8] px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-                  />
-                </div>
+                  <FormField label="Canal">
+                    <select
+                      value={b2bChannel}
+                      onChange={(e) =>
+                        setB2bChannel(e.target.value as InteractionChannel)
+                      }
+                      className={selectBaseClass}
+                    >
+                      <option value="Email">Email</option>
+                      <option value="Téléphone">Téléphone</option>
+                      <option value="Réunion">Réunion</option>
+                      <option value="Note interne">Note interne</option>
+                    </select>
+                  </FormField>
 
-                <div>
-                  <label className="block text-xs font-medium text-[#101827] mb-1">
-                    Résumé *
-                  </label>
-                  <textarea
-                    required
-                    rows={3}
-                    value={b2bSummary}
-                    onChange={(e) => setB2bSummary(e.target.value)}
-                    placeholder="Compte rendu de l'échange..."
-                    className="w-full rounded-lg border border-[#E2E0D8] px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-                  />
-                </div>
+                  <FormField label="Objet" required>
+                    <input
+                      required
+                      value={b2bSubject}
+                      onChange={(e) => setB2bSubject(e.target.value)}
+                      placeholder="Ex. Point contrat annuel"
+                      className={inputBaseClass}
+                    />
+                  </FormField>
 
-                {b2bError && (
-                  <p className="text-xs font-medium text-red-700">{b2bError}</p>
-                )}
+                  <FormField label="Résumé" required>
+                    <textarea
+                      required
+                      rows={3}
+                      value={b2bSummary}
+                      onChange={(e) => setB2bSummary(e.target.value)}
+                      placeholder="Compte rendu de l'échange..."
+                      className={inputBaseClass}
+                    />
+                  </FormField>
 
-                <button
-                  type="submit"
-                  className="w-full rounded-lg bg-[#101827] px-4 py-2 text-xs font-medium text-white hover:bg-[#1E293B] transition-colors"
-                >
-                  Enregistrer en exemple B2B
-                </button>
-              </>
-            )}
-          </form>
+                  {b2bError && <AlertBanner tone="error">{b2bError}</AlertBanner>}
+
+                  <Button type="submit" className="w-full">
+                    Enregistrer en exemple B2B
+                  </Button>
+                </>
+              )}
+            </form>
+          </SurfaceCard>
         </div>
+      )}
+
+      {subTab === 'pipeline' && (
+        <EntityPipelineTab
+          leads={companyLeads}
+          opportunities={companyOpportunities}
+          teamMembers={teamMembers}
+          emptyMessage={`Aucune opportunité rattachée à ${company.name}.`}
+          onUpdateOpportunityStage={onUpdateOpportunityStage}
+          onConvertLead={onConvertLead}
+          onCreateQuoteFromOpportunity={onCreateQuoteFromOpportunity}
+        />
+      )}
+
+      {subTab === 'billing' && (
+        <EntityBillingTab
+          entityLabel={company.name}
+          quotes={companyQuotes}
+          invoices={companyInvoices}
+          payments={payments}
+          opportunities={companyOpportunities}
+          onCreateQuoteFromOpportunity={onCreateQuoteFromOpportunity}
+          onConvertQuoteToInvoice={onConvertQuoteToInvoice}
+          onOpenBillingModule={onOpenBillingModule}
+        />
+      )}
+
+      {subTab === 'tasks' && (
+        <EntityTasksTab
+          organizationId={organizationId}
+          entityType="company"
+          entityId={company.id}
+          entityLabel={company.name}
+          tasks={companyTasks}
+          teamMembers={teamMembers}
+          onCreateTask={onCreateTask}
+          onUpdateTaskStatus={onUpdateTaskStatus}
+        />
+      )}
+
+      {subTab === 'portal' && (
+        <EntityPortalTab
+          scope="B2B"
+          entityId={company.id}
+          entityLabel={company.name}
+          currentUser={currentUser}
+          linkedContacts={linkedContacts.map((lc) => lc.contact)}
+          portalAccounts={portalAccounts.filter(
+            (a) => a.scope === 'B2B' && a.companyId === company.id
+          )}
+          portalMessagesByAccount={portalMessagesByAccount}
+          onUpdatePortalAccountStatus={onUpdatePortalAccountStatus}
+          onCreatePortalAccount={onCreatePortalAccount}
+          onSendEnterpriseMessage={onSendEnterpriseMessage}
+          onOpenClientPortal={onOpenClientPortal}
+        />
       )}
     </div>
   );
 }
 
 /* ============================================================================
- * 2. FICHE PARTICULIER (ONGLETS : APERÇU / INTERACTIONS B2C)
+ * 2. FICHE PARTICULIER (ONGLETS : APERÇU / PIPELINE / B2C / TÂCHES / PORTAIL)
  * ========================================================================== */
 
 interface IndividualRecordViewProps {
   individual: Individual;
   organizationId: string;
+  currentUser: TeamMember;
   interactions: CrmInteraction[];
+  leads: Lead[];
+  opportunities: Opportunity[];
+  tasks: CrmTask[];
+  teamMembers: TeamMember[];
+  portalAccounts: ClientPortalAccount[];
+  portalMessagesByAccount: Record<string, PortalMessage[]>;
+  quotes: Quote[];
+  invoices: Invoice[];
+  payments: ManualPayment[];
   subTab: IndividualSubTab;
   onSelectSubTab: (tab: IndividualSubTab) => void;
   onBackToList: () => void;
   onCreateInteraction: RecordSheetProps['onCreateInteraction'];
+  onUpdateOpportunityStage: RecordSheetProps['onUpdateOpportunityStage'];
+  onConvertLead: RecordSheetProps['onConvertLead'];
+  onCreateTask: RecordSheetProps['onCreateTask'];
+  onUpdateTaskStatus: RecordSheetProps['onUpdateTaskStatus'];
+  onUpdatePortalAccountStatus: RecordSheetProps['onUpdatePortalAccountStatus'];
+  onCreatePortalAccount: RecordSheetProps['onCreatePortalAccount'];
+  onSendEnterpriseMessage: RecordSheetProps['onSendEnterpriseMessage'];
+  onOpenClientPortal: RecordSheetProps['onOpenClientPortal'];
+  onCreateQuoteFromOpportunity: RecordSheetProps['onCreateQuoteFromOpportunity'];
+  onConvertQuoteToInvoice: RecordSheetProps['onConvertQuoteToInvoice'];
+  onOpenBillingModule: RecordSheetProps['onOpenBillingModule'];
 }
 
 function IndividualRecordView({
   individual,
   organizationId,
+  currentUser,
   interactions,
+  leads,
+  opportunities,
+  tasks,
+  teamMembers,
+  portalAccounts,
+  portalMessagesByAccount,
+  quotes,
+  invoices,
+  payments,
   subTab,
   onSelectSubTab,
   onBackToList,
   onCreateInteraction,
+  onUpdateOpportunityStage,
+  onConvertLead,
+  onCreateTask,
+  onUpdateTaskStatus,
+  onUpdatePortalAccountStatus,
+  onCreatePortalAccount,
+  onSendEnterpriseMessage,
+  onOpenClientPortal,
+  onCreateQuoteFromOpportunity,
+  onConvertQuoteToInvoice,
+  onOpenBillingModule,
 }: IndividualRecordViewProps) {
   const b2cInteractions = interactions.filter(
     (i) => i.scope === 'B2C' && i.individualId === individual.id
+  );
+  const individualLeads = leads.filter(
+    (l) => l.segment === 'B2C' && l.individualId === individual.id
+  );
+  const individualOpportunities = opportunities.filter(
+    (o) => o.segment === 'B2C' && o.individualId === individual.id
+  );
+  const individualTasks = tasks.filter(
+    (t) => t.linkedEntityType === 'individual' && t.linkedEntityId === individual.id
+  );
+  const individualQuotes = quotes.filter(
+    (q) => q.segment === 'B2C' && q.individualId === individual.id
+  );
+  const individualInvoices = invoices.filter(
+    (inv) => inv.segment === 'B2C' && inv.individualId === individual.id
   );
 
   const [channel, setChannel] = useState<InteractionChannel>('Téléphone');
   const [subject, setSubject] = useState('');
   const [summary, setSummary] = useState('');
+  const [b2cError, setB2cError] = useState<string | null>(null);
 
   const handleAddB2C = async (e: FormEvent) => {
     e.preventDefault();
-    await onCreateInteraction({
-      organizationId,
-      scope: 'B2C',
-      individualId: individual.id,
-      channel,
-      subject: subject.trim(),
-      summary: summary.trim(),
-      occurredAt: new Date().toISOString().slice(0, 10),
-      authorName: 'Équipe ORVEX',
-    });
-    setSubject('');
-    setSummary('');
+    setB2cError(null);
+    try {
+      await onCreateInteraction({
+        organizationId,
+        scope: 'B2C',
+        individualId: individual.id,
+        channel,
+        subject: subject.trim(),
+        summary: summary.trim(),
+        occurredAt: new Date().toISOString().slice(0, 10),
+        authorName: currentUser.name || 'Équipe ORVEX',
+      });
+      setSubject('');
+      setSummary('');
+    } catch (err) {
+      setB2cError(
+        err instanceof Error
+          ? err.message
+          : 'Erreur B2C lors de l’enregistrement de l’interaction.'
+      );
+    }
   };
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-[#E2E0D8] bg-white p-6">
+      <SurfaceCard padded>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <button
               type="button"
               onClick={onBackToList}
@@ -805,7 +1149,7 @@ function IndividualRecordView({
               <ArrowLeft className="h-3.5 w-3.5" />
               Retour à la liste
             </button>
-            <div className="flex items-center gap-2 text-xs text-[#0E7C70] font-medium">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#0E7C70] font-medium">
               <UserCheck className="h-4 w-4" />
               <span>Fiche Particulier (B2C)</span>
               <span aria-hidden="true">·</span>
@@ -820,7 +1164,7 @@ function IndividualRecordView({
           <div className="space-y-1 text-left sm:text-right text-xs text-[#525D70]">
             <div className="flex items-center sm:justify-end gap-1.5">
               <Mail className="h-3.5 w-3.5" />
-              <span>{individual.email}</span>
+              <span className="break-all">{individual.email}</span>
             </div>
             <div className="flex items-center sm:justify-end gap-1.5 font-mono tabular-nums">
               <Phone className="h-3.5 w-3.5" />
@@ -832,7 +1176,7 @@ function IndividualRecordView({
         <div
           role="tablist"
           aria-label="Onglets de la fiche particulier"
-          className="mt-6 flex items-center gap-1 border-t border-[#E2E0D8] pt-4"
+          className="mt-6 flex items-center gap-1 border-t border-[#E2E0D8] pt-4 overflow-x-auto orvex-scroll"
         >
           <SheetTabButton
             active={subTab === 'overview'}
@@ -840,15 +1184,39 @@ function IndividualRecordView({
             label="Aperçu"
           />
           <SheetTabButton
+            active={subTab === 'pipeline'}
+            onClick={() => onSelectSubTab('pipeline')}
+            label={`Pipeline & Prospects (${individualOpportunities.length + individualLeads.length})`}
+          />
+          <SheetTabButton
+            active={subTab === 'billing'}
+            onClick={() => onSelectSubTab('billing')}
+            label={`Ventes & Facturation (${individualQuotes.length + individualInvoices.length})`}
+          />
+          <SheetTabButton
             active={subTab === 'interactions'}
             onClick={() => onSelectSubTab('interactions')}
             label={`Interactions B2C (${b2cInteractions.length})`}
           />
+          <SheetTabButton
+            active={subTab === 'tasks'}
+            onClick={() => onSelectSubTab('tasks')}
+            label={`Tâches (${individualTasks.length})`}
+          />
+          <SheetTabButton
+            active={subTab === 'portal'}
+            onClick={() => onSelectSubTab('portal')}
+            label={`Portail & Accès (${
+              portalAccounts.filter(
+                (a) => a.scope === 'B2C' && a.individualId === individual.id
+              ).length
+            })`}
+          />
         </div>
-      </div>
+      </SurfaceCard>
 
       {subTab === 'overview' && (
-        <div className="rounded-xl border border-[#E2E0D8] bg-white p-6 space-y-5">
+        <SurfaceCard padded className="space-y-5">
           <h2 className="text-base font-semibold text-[#101827]">
             Coordonnées du particulier
           </h2>
@@ -865,7 +1233,7 @@ function IndividualRecordView({
             </div>
             <div>
               <dt className="text-xs text-[#525D70]">Email</dt>
-              <dd className="mt-1 text-[#101827]">{individual.email}</dd>
+              <dd className="mt-1 text-[#101827] break-all">{individual.email}</dd>
             </div>
             <div>
               <dt className="text-xs text-[#525D70]">Téléphone</dt>
@@ -876,38 +1244,30 @@ function IndividualRecordView({
             <div className="sm:col-span-2">
               <dt className="text-xs text-[#525D70]">Adresse postale</dt>
               <dd className="mt-1 flex items-center gap-1.5 text-[#101827]">
-                <MapPin className="h-3.5 w-3.5 text-[#737E91]" />
+                <MapPin className="h-3.5 w-3.5 text-[#525D70]" />
                 <span>{individual.address || individual.city}</span>
               </dd>
             </div>
           </dl>
           <div className="border-t border-[#E2E0D8] pt-4">
-            <h3 className="text-xs font-medium text-[#525D70]">Notes</h3>
+            <h3 className="text-xs font-medium text-[#525D70]">Notes internes</h3>
             <p className="mt-1.5 text-sm leading-relaxed text-[#101827]">
               {individual.notes || 'Aucune note saisie.'}
             </p>
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
       {subTab === 'interactions' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 rounded-xl border border-[#E2E0D8] bg-white overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#E2E0D8]">
-              <h2 className="text-base font-semibold text-[#101827]">
-                Interactions B2C — {individual.firstName} {individual.lastName}
-              </h2>
-              <p className="mt-0.5 text-xs text-[#525D70]">
-                Règle B2C active : l’interaction concerne le{' '}
-                <strong className="text-[#101827]">particulier seul</strong>, sans
-                rattachement à une entreprise ni contact B2B.
-              </p>
-            </div>
+          <SurfaceCard className="lg:col-span-2">
+            <CardSectionHeader
+              title={`Interactions B2C — ${individual.firstName} ${individual.lastName}`}
+              description="Règle B2C active : l’interaction concerne le particulier seul, sans rattachement à une entreprise ni contact B2B."
+            />
 
             {b2cInteractions.length === 0 ? (
-              <div className="p-8 text-center text-sm text-[#525D70]">
-                Aucune interaction B2C enregistrée pour ce particulier.
-              </div>
+              <EmptyState title="Aucune interaction B2C enregistrée pour ce particulier." />
             ) : (
               <div className="divide-y divide-[#E2E0D8]">
                 {b2cInteractions.map((interaction) => (
@@ -928,75 +1288,124 @@ function IndividualRecordView({
                 ))}
               </div>
             )}
-          </div>
+          </SurfaceCard>
 
-          <form
-            onSubmit={handleAddB2C}
-            className="rounded-xl border border-[#E2E0D8] bg-white p-6 space-y-4 self-start"
-          >
-            <div className="flex items-center gap-2">
-              <MessageSquarePlus className="h-4 w-4 text-[#0E7C70]" />
-              <h3 className="text-sm font-semibold text-[#101827]">
-                Nouvelle interaction B2C
-              </h3>
-            </div>
-            <p className="text-xs text-[#525D70]">
-              Particulier seul :{' '}
-              <strong className="text-[#101827]">
-                {individual.firstName} {individual.lastName}
-              </strong>
-            </p>
-            <div>
-              <label className="block text-xs font-medium text-[#101827] mb-1">Canal</label>
-              <select
-                value={channel}
-                onChange={(e) => setChannel(e.target.value as InteractionChannel)}
-                className="w-full rounded-lg border border-[#E2E0D8] bg-white px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-              >
-                <option value="Téléphone">Téléphone</option>
-                <option value="Email">Email</option>
-                <option value="Réunion">Réunion</option>
-                <option value="Note interne">Note interne</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#101827] mb-1">Objet *</label>
-              <input
-                required
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                placeholder="Ex. Confirmation rendez-vous"
-                className="w-full rounded-lg border border-[#E2E0D8] px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#101827] mb-1">
-                Résumé *
-              </label>
-              <textarea
-                required
-                rows={3}
-                value={summary}
-                onChange={(e) => setSummary(e.target.value)}
-                placeholder="Détails de l’échange B2C..."
-                className="w-full rounded-lg border border-[#E2E0D8] px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full rounded-lg bg-[#101827] px-4 py-2 text-xs font-medium text-white hover:bg-[#1E293B] transition-colors"
-            >
-              Enregistrer en exemple B2C
-            </button>
-          </form>
+          <SurfaceCard padded className="self-start">
+            <form onSubmit={handleAddB2C} className="space-y-4">
+              <div className="flex items-center gap-2">
+                <MessageSquarePlus className="h-4 w-4 text-[#0E7C70]" />
+                <h3 className="text-sm font-semibold text-[#101827]">
+                  Nouvelle interaction B2C
+                </h3>
+              </div>
+              <p className="text-xs text-[#525D70]">
+                Particulier seul :{' '}
+                <strong className="text-[#101827]">
+                  {individual.firstName} {individual.lastName}
+                </strong>
+              </p>
+              <FormField label="Canal">
+                <select
+                  value={channel}
+                  onChange={(e) => setChannel(e.target.value as InteractionChannel)}
+                  className={selectBaseClass}
+                >
+                  <option value="Téléphone">Téléphone</option>
+                  <option value="Email">Email</option>
+                  <option value="Réunion">Réunion</option>
+                  <option value="Note interne">Note interne</option>
+                </select>
+              </FormField>
+              <FormField label="Objet" required>
+                <input
+                  required
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder="Ex. Confirmation rendez-vous"
+                  className={inputBaseClass}
+                />
+              </FormField>
+              <FormField label="Résumé" required>
+                <textarea
+                  required
+                  rows={3}
+                  value={summary}
+                  onChange={(e) => setSummary(e.target.value)}
+                  placeholder="Détails de l’échange B2C..."
+                  className={inputBaseClass}
+                />
+              </FormField>
+
+              {b2cError && <AlertBanner tone="error">{b2cError}</AlertBanner>}
+
+              <Button type="submit" className="w-full">
+                Enregistrer en exemple B2C
+              </Button>
+            </form>
+          </SurfaceCard>
         </div>
+      )}
+
+      {subTab === 'pipeline' && (
+        <EntityPipelineTab
+          leads={individualLeads}
+          opportunities={individualOpportunities}
+          teamMembers={teamMembers}
+          emptyMessage={`Aucune opportunité B2C rattachée à ${individual.firstName} ${individual.lastName}.`}
+          onUpdateOpportunityStage={onUpdateOpportunityStage}
+          onConvertLead={onConvertLead}
+          onCreateQuoteFromOpportunity={onCreateQuoteFromOpportunity}
+        />
+      )}
+
+      {subTab === 'billing' && (
+        <EntityBillingTab
+          entityLabel={`${individual.firstName} ${individual.lastName}`}
+          quotes={individualQuotes}
+          invoices={individualInvoices}
+          payments={payments}
+          opportunities={individualOpportunities}
+          onCreateQuoteFromOpportunity={onCreateQuoteFromOpportunity}
+          onConvertQuoteToInvoice={onConvertQuoteToInvoice}
+          onOpenBillingModule={onOpenBillingModule}
+        />
+      )}
+
+      {subTab === 'tasks' && (
+        <EntityTasksTab
+          organizationId={organizationId}
+          entityType="individual"
+          entityId={individual.id}
+          entityLabel={`${individual.firstName} ${individual.lastName}`}
+          tasks={individualTasks}
+          teamMembers={teamMembers}
+          onCreateTask={onCreateTask}
+          onUpdateTaskStatus={onUpdateTaskStatus}
+        />
+      )}
+
+      {subTab === 'portal' && (
+        <EntityPortalTab
+          scope="B2C"
+          entityId={individual.id}
+          entityLabel={`${individual.firstName} ${individual.lastName}`}
+          currentUser={currentUser}
+          portalAccounts={portalAccounts.filter(
+            (a) => a.scope === 'B2C' && a.individualId === individual.id
+          )}
+          portalMessagesByAccount={portalMessagesByAccount}
+          onUpdatePortalAccountStatus={onUpdatePortalAccountStatus}
+          onCreatePortalAccount={onCreatePortalAccount}
+          onSendEnterpriseMessage={onSendEnterpriseMessage}
+          onOpenClientPortal={onOpenClientPortal}
+        />
       )}
     </div>
   );
 }
 
 /* ============================================================================
- * 3. FICHE CONTACT (ONGLETS : APERÇU / ENTREPRISES & RÔLES / INTERACTIONS B2B)
+ * 3. FICHE CONTACT (ONGLETS : APERÇU / ENTREPRISES & RÔLES / PIPELINE / B2B / TÂCHES)
  * ========================================================================== */
 
 interface ContactRecordViewProps {
@@ -1005,12 +1414,21 @@ interface ContactRecordViewProps {
   allCompanies: Company[];
   links: ContactCompanyLink[];
   interactions: CrmInteraction[];
+  leads: Lead[];
+  opportunities: Opportunity[];
+  tasks: CrmTask[];
+  teamMembers: TeamMember[];
   subTab: ContactSubTab;
   onSelectSubTab: (tab: ContactSubTab) => void;
   onBackToList: () => void;
   onOpenRecord: RecordSheetProps['onOpenRecord'];
   onLinkContactToCompany: RecordSheetProps['onLinkContactToCompany'];
   onRemoveLink: RecordSheetProps['onRemoveLink'];
+  onUpdateOpportunityStage: RecordSheetProps['onUpdateOpportunityStage'];
+  onConvertLead: RecordSheetProps['onConvertLead'];
+  onCreateTask: RecordSheetProps['onCreateTask'];
+  onUpdateTaskStatus: RecordSheetProps['onUpdateTaskStatus'];
+  onCreateQuoteFromOpportunity: RecordSheetProps['onCreateQuoteFromOpportunity'];
 }
 
 function ContactRecordView({
@@ -1019,12 +1437,21 @@ function ContactRecordView({
   allCompanies,
   links,
   interactions,
+  leads,
+  opportunities,
+  tasks,
+  teamMembers,
   subTab,
   onSelectSubTab,
   onBackToList,
   onOpenRecord,
   onLinkContactToCompany,
   onRemoveLink,
+  onUpdateOpportunityStage,
+  onConvertLead,
+  onCreateTask,
+  onUpdateTaskStatus,
+  onCreateQuoteFromOpportunity,
 }: ContactRecordViewProps) {
   const contactLinks = links.filter((l) => l.contactId === contact.id);
   const affiliations = contactLinks
@@ -1041,6 +1468,15 @@ function ContactRecordView({
   const contactInteractions = interactions.filter(
     (i) => i.scope === 'B2B' && i.contactId === contact.id
   );
+  const contactLeads = leads.filter(
+    (l) => l.segment === 'B2B' && l.contactId === contact.id
+  );
+  const contactOpportunities = opportunities.filter(
+    (o) => o.segment === 'B2B' && o.contactId === contact.id
+  );
+  const contactTasks = tasks.filter(
+    (t) => t.linkedEntityType === 'contact' && t.linkedEntityId === contact.id
+  );
 
   const [selectedCompanyId, setSelectedCompanyId] = useState(
     availableCompanies[0]?.id ?? ''
@@ -1048,6 +1484,7 @@ function ContactRecordView({
   const [roleInput, setRoleInput] = useState('');
   const [deptInput, setDeptInput] = useState('');
   const [isPrimaryInput, setIsPrimaryInput] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedCompanyId(availableCompanies[0]?.id ?? '');
@@ -1055,25 +1492,46 @@ function ContactRecordView({
 
   const handleAttachCompany = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedCompanyId || !roleInput.trim()) return;
-    await onLinkContactToCompany({
-      organizationId,
-      contactId: contact.id,
-      companyId: selectedCompanyId,
-      role: roleInput.trim(),
-      department: deptInput.trim() || 'Général',
-      isPrimary: isPrimaryInput,
-    });
-    setRoleInput('');
-    setDeptInput('');
-    setIsPrimaryInput(false);
+    setLinkError(null);
+    if (!selectedCompanyId || !roleInput.trim()) {
+      setLinkError('Veuillez sélectionner une entreprise et indiquer le rôle exercé.');
+      return;
+    }
+    try {
+      await onLinkContactToCompany({
+        organizationId,
+        contactId: contact.id,
+        companyId: selectedCompanyId,
+        role: roleInput.trim(),
+        department: deptInput.trim() || 'Général',
+        isPrimary: isPrimaryInput,
+      });
+      setRoleInput('');
+      setDeptInput('');
+      setIsPrimaryInput(false);
+    } catch (err) {
+      setLinkError(
+        err instanceof Error ? err.message : 'Erreur lors du rattachement à l’entreprise.'
+      );
+    }
+  };
+
+  const handleDetachCompany = async (linkId: string) => {
+    setLinkError(null);
+    try {
+      await onRemoveLink(linkId);
+    } catch (err) {
+      setLinkError(
+        err instanceof Error ? err.message : 'Impossible de détacher cette entreprise.'
+      );
+    }
   };
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-[#E2E0D8] bg-white p-6">
+      <SurfaceCard padded>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <button
               type="button"
               onClick={onBackToList}
@@ -1082,7 +1540,7 @@ function ContactRecordView({
               <ArrowLeft className="h-3.5 w-3.5" />
               Retour à la liste
             </button>
-            <div className="flex items-center gap-2 text-xs text-[#0E7C70] font-medium">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#0E7C70] font-medium">
               <Users className="h-4 w-4" />
               <span>Fiche Contact B2B</span>
               <span aria-hidden="true">·</span>
@@ -1102,7 +1560,7 @@ function ContactRecordView({
           <div className="space-y-1 text-left sm:text-right text-xs text-[#525D70]">
             <div className="flex items-center sm:justify-end gap-1.5">
               <Mail className="h-3.5 w-3.5" />
-              <span>{contact.email}</span>
+              <span className="break-all">{contact.email}</span>
             </div>
             <div className="flex items-center sm:justify-end gap-1.5 font-mono tabular-nums">
               <Phone className="h-3.5 w-3.5" />
@@ -1114,7 +1572,7 @@ function ContactRecordView({
         <div
           role="tablist"
           aria-label="Onglets de la fiche contact"
-          className="mt-6 flex items-center gap-1 border-t border-[#E2E0D8] pt-4 overflow-x-auto"
+          className="mt-6 flex items-center gap-1 border-t border-[#E2E0D8] pt-4 overflow-x-auto orvex-scroll"
         >
           <SheetTabButton
             active={subTab === 'overview'}
@@ -1127,16 +1585,26 @@ function ContactRecordView({
             label={`Entreprises & rôles (${affiliations.length})`}
           />
           <SheetTabButton
+            active={subTab === 'pipeline'}
+            onClick={() => onSelectSubTab('pipeline')}
+            label={`Pipeline & Prospects (${contactOpportunities.length + contactLeads.length})`}
+          />
+          <SheetTabButton
             active={subTab === 'interactions'}
             onClick={() => onSelectSubTab('interactions')}
             label={`Interactions B2B (${contactInteractions.length})`}
           />
+          <SheetTabButton
+            active={subTab === 'tasks'}
+            onClick={() => onSelectSubTab('tasks')}
+            label={`Tâches (${contactTasks.length})`}
+          />
         </div>
-      </div>
+      </SurfaceCard>
 
       {subTab === 'overview' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 rounded-xl border border-[#E2E0D8] bg-white p-6 space-y-5">
+          <SurfaceCard padded className="lg:col-span-2 space-y-5">
             <h2 className="text-base font-semibold text-[#101827]">Profil du contact</h2>
             <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 border-t border-[#E2E0D8] pt-4 text-sm">
               <div>
@@ -1151,7 +1619,7 @@ function ContactRecordView({
               </div>
               <div>
                 <dt className="text-xs text-[#525D70]">Email direct</dt>
-                <dd className="mt-1 text-[#101827]">{contact.email}</dd>
+                <dd className="mt-1 text-[#101827] break-all">{contact.email}</dd>
               </div>
               <div>
                 <dt className="text-xs text-[#525D70]">Téléphone direct</dt>
@@ -1161,14 +1629,14 @@ function ContactRecordView({
               </div>
             </dl>
             <div className="border-t border-[#E2E0D8] pt-4">
-              <h3 className="text-xs font-medium text-[#525D70]">Notes</h3>
+              <h3 className="text-xs font-medium text-[#525D70]">Notes internes</h3>
               <p className="mt-1.5 text-sm leading-relaxed text-[#101827]">
                 {contact.notes || 'Aucune note saisie.'}
               </p>
             </div>
-          </div>
+          </SurfaceCard>
 
-          <div className="rounded-xl border border-[#E2E0D8] bg-white p-6 space-y-4">
+          <SurfaceCard padded className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-[#101827]">
                 Mandats actuels
@@ -1201,27 +1669,26 @@ function ContactRecordView({
                 ))}
               </ul>
             )}
-          </div>
+          </SurfaceCard>
         </div>
       )}
 
       {subTab === 'companies' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 rounded-xl border border-[#E2E0D8] bg-white overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#E2E0D8]">
-              <h2 className="text-base font-semibold text-[#101827]">
-                Entreprises rattachées et rôles exercés
-              </h2>
-              <p className="mt-0.5 text-xs text-[#525D70]">
-                {contact.firstName} {contact.lastName} peut être rattaché(e) à plusieurs
-                entreprises avec une fonction distincte dans chacune.
-              </p>
-            </div>
+          <SurfaceCard className="lg:col-span-2">
+            <CardSectionHeader
+              title="Entreprises rattachées et rôles exercés"
+              description={`${contact.firstName} ${contact.lastName} peut être rattaché(e) à plusieurs entreprises avec une fonction distincte dans chacune.`}
+            />
+
+            {linkError && (
+              <div className="px-6 pt-4">
+                <AlertBanner tone="error">{linkError}</AlertBanner>
+              </div>
+            )}
 
             {affiliations.length === 0 ? (
-              <div className="p-8 text-center text-sm text-[#525D70]">
-                Ce contact n’est rattaché à aucune entreprise pour le moment.
-              </div>
+              <EmptyState title="Ce contact n’est rattaché à aucune entreprise pour le moment." />
             ) : (
               <div className="divide-y divide-[#E2E0D8]">
                 {affiliations.map(({ link, company }) => (
@@ -1229,8 +1696,8 @@ function ContactRecordView({
                     key={link.id}
                     className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between hover:bg-[#FAF9F6] transition-colors"
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() =>
@@ -1258,114 +1725,98 @@ function ContactRecordView({
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onRemoveLink(link.id)}
-                      className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-md border border-[#E2E0D8] px-2.5 py-1.5 text-xs text-[#525D70] hover:border-red-300 hover:text-red-700 transition-colors"
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => void handleDetachCompany(link.id)}
+                      className="self-start sm:self-auto"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       <span>Détacher</span>
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </SurfaceCard>
 
-          <form
-            onSubmit={handleAttachCompany}
-            className="rounded-xl border border-[#E2E0D8] bg-white p-6 space-y-4 self-start"
-          >
-            <div className="flex items-center gap-2">
-              <Link2 className="h-4 w-4 text-[#0E7C70]" />
-              <h3 className="text-sm font-semibold text-[#101827]">
-                Associer à une entreprise
-              </h3>
-            </div>
+          <SurfaceCard padded className="self-start">
+            <form onSubmit={handleAttachCompany} className="space-y-4">
+              <div className="flex items-center gap-2">
+                <Link2 className="h-4 w-4 text-[#0E7C70]" />
+                <h3 className="text-sm font-semibold text-[#101827]">
+                  Associer à une entreprise
+                </h3>
+              </div>
 
-            {availableCompanies.length === 0 ? (
-              <p className="text-xs text-[#525D70]">
-                Ce contact est déjà rattaché à toutes les entreprises de l’organisation.
-              </p>
-            ) : (
-              <>
-                <div>
-                  <label className="block text-xs font-medium text-[#101827] mb-1">
-                    Entreprise *
+              {availableCompanies.length === 0 ? (
+                <p className="text-xs text-[#525D70]">
+                  Ce contact est déjà rattaché à toutes les entreprises de l’organisation.
+                </p>
+              ) : (
+                <>
+                  <FormField label="Entreprise" required>
+                    <select
+                      required
+                      value={selectedCompanyId}
+                      onChange={(e) => setSelectedCompanyId(e.target.value)}
+                      className={selectBaseClass}
+                    >
+                      {availableCompanies.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField label="Rôle dans cette entreprise" required>
+                    <input
+                      required
+                      value={roleInput}
+                      onChange={(e) => setRoleInput(e.target.value)}
+                      placeholder="Ex. Conseiller technique"
+                      className={inputBaseClass}
+                    />
+                  </FormField>
+                  <FormField label="Département">
+                    <input
+                      value={deptInput}
+                      onChange={(e) => setDeptInput(e.target.value)}
+                      placeholder="Ex. Direction"
+                      className={inputBaseClass}
+                    />
+                  </FormField>
+                  <label className="flex items-center gap-2 text-xs text-[#101827] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isPrimaryInput}
+                      onChange={(e) => setIsPrimaryInput(e.target.checked)}
+                      className="rounded border-[#E2E0D8] accent-[#0E7C70]"
+                    />
+                    Rattachement principal
                   </label>
-                  <select
-                    required
-                    value={selectedCompanyId}
-                    onChange={(e) => setSelectedCompanyId(e.target.value)}
-                    className="w-full rounded-lg border border-[#E2E0D8] bg-white px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-                  >
-                    {availableCompanies.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#101827] mb-1">
-                    Rôle dans cette entreprise *
-                  </label>
-                  <input
-                    required
-                    value={roleInput}
-                    onChange={(e) => setRoleInput(e.target.value)}
-                    placeholder="Ex. Conseiller technique"
-                    className="w-full rounded-lg border border-[#E2E0D8] px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#101827] mb-1">
-                    Département
-                  </label>
-                  <input
-                    value={deptInput}
-                    onChange={(e) => setDeptInput(e.target.value)}
-                    placeholder="Ex. Direction"
-                    className="w-full rounded-lg border border-[#E2E0D8] px-3 py-2 text-sm outline-none focus-visible:border-[#0E7C70]"
-                  />
-                </div>
-                <label className="flex items-center gap-2 text-xs text-[#101827]">
-                  <input
-                    type="checkbox"
-                    checked={isPrimaryInput}
-                    onChange={(e) => setIsPrimaryInput(e.target.checked)}
-                    className="rounded border-[#E2E0D8] accent-[#0E7C70]"
-                  />
-                  Rattachement principal
-                </label>
-                <button
-                  type="submit"
-                  className="w-full rounded-lg bg-[#101827] px-4 py-2 text-xs font-medium text-white hover:bg-[#1E293B] transition-colors"
-                >
-                  Ajouter ce mandat
-                </button>
-              </>
-            )}
-          </form>
+                  <Button type="submit" className="w-full">
+                    Ajouter ce mandat
+                  </Button>
+                </>
+              )}
+            </form>
+          </SurfaceCard>
         </div>
       )}
 
       {subTab === 'interactions' && (
-        <div className="rounded-xl border border-[#E2E0D8] bg-white overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#E2E0D8]">
-            <h2 className="text-base font-semibold text-[#101827]">
-              Interactions B2B impliquant {contact.firstName} {contact.lastName}
-            </h2>
-            <p className="mt-0.5 text-xs text-[#525D70]">
-              Chaque interaction B2B associe explicitement une entreprise et ce contact.
-            </p>
-          </div>
+        <SurfaceCard>
+          <CardSectionHeader
+            title={`Interactions B2B impliquant ${contact.firstName} ${contact.lastName}`}
+            description="Chaque interaction B2B associe explicitement une entreprise et ce contact."
+          />
 
           {contactInteractions.length === 0 ? (
-            <div className="p-8 text-center text-sm text-[#525D70]">
-              Aucune interaction B2B enregistrée pour ce contact. Ouvrez l’une de ses
-              entreprises associées pour consigner un échange B2B.
-            </div>
+            <EmptyState
+              title="Aucune interaction B2B enregistrée pour ce contact."
+              description="Ouvrez l’une de ses entreprises associées pour consigner un échange B2B."
+            />
           ) : (
             <div className="divide-y divide-[#E2E0D8]">
               {contactInteractions.map((interaction) => {
@@ -1405,7 +1856,32 @@ function ContactRecordView({
               })}
             </div>
           )}
-        </div>
+        </SurfaceCard>
+      )}
+
+      {subTab === 'pipeline' && (
+        <EntityPipelineTab
+          leads={contactLeads}
+          opportunities={contactOpportunities}
+          teamMembers={teamMembers}
+          emptyMessage={`Aucune opportunité B2B rattachée à ${contact.firstName} ${contact.lastName}.`}
+          onUpdateOpportunityStage={onUpdateOpportunityStage}
+          onConvertLead={onConvertLead}
+          onCreateQuoteFromOpportunity={onCreateQuoteFromOpportunity}
+        />
+      )}
+
+      {subTab === 'tasks' && (
+        <EntityTasksTab
+          organizationId={organizationId}
+          entityType="contact"
+          entityId={contact.id}
+          entityLabel={`${contact.firstName} ${contact.lastName}`}
+          tasks={contactTasks}
+          teamMembers={teamMembers}
+          onCreateTask={onCreateTask}
+          onUpdateTaskStatus={onUpdateTaskStatus}
+        />
       )}
     </div>
   );

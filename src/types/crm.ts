@@ -120,7 +120,16 @@ export type CrmInteraction = TenantScoped & {
   authorName: string;
 } & (B2BInteractionTarget | B2CInteractionTarget);
 
-export type CrmNavSection = 'overview' | 'companies' | 'individuals' | 'contacts';
+export type CrmNavSection =
+  | 'overview'
+  | 'companies'
+  | 'individuals'
+  | 'contacts'
+  | 'pipeline'
+  | 'interactions'
+  | 'tasks'
+  | 'billing'
+  | 'admin';
 
 export type RecordEntityType = 'company' | 'individual' | 'contact';
 
@@ -130,6 +139,77 @@ export interface OpenRecordTab {
   entityId: string;
   label: string;
   sublabel: string;
+}
+
+export type CrmUserRole = 'Admin' | 'Utilisateur';
+
+export interface TeamMember extends TenantScoped {
+  id: string;
+  name: string;
+  role: string;
+  email: string;
+  /** Rôle CRM simulé : Admin (configuration générale) ou Utilisateur (vues privées) */
+  crmRole: CrmUserRole;
+}
+
+export type LeadStatus = 'Nouveau' | 'Contacté' | 'Qualifié' | 'Disqualifié';
+
+export interface Lead extends TenantScoped {
+  id: string;
+  title: string;
+  source: string;
+  segment: InteractionScope;
+  estimatedValueEur: number;
+  status: LeadStatus;
+  companyId?: string;
+  contactId?: string;
+  individualId?: string;
+  ownerId: string;
+  notes: string;
+  createdAt: string;
+}
+
+export type OpportunityStage =
+  | 'Découverte'
+  | 'Qualification'
+  | 'Proposition'
+  | 'Négociation'
+  | 'Gagnée'
+  | 'Perdue';
+
+export interface Opportunity extends TenantScoped {
+  id: string;
+  title: string;
+  stage: OpportunityStage;
+  amountEur: number;
+  probabilityPct: number;
+  expectedCloseDate: string;
+  segment: InteractionScope;
+  companyId?: string;
+  contactId?: string;
+  individualId?: string;
+  ownerId: string;
+  notes: string;
+  createdAt: string;
+}
+
+export type TaskStatus = 'À faire' | 'En cours' | 'Terminée';
+export type TaskPriority = 'Basse' | 'Normale' | 'Haute';
+
+export interface CrmTask extends TenantScoped {
+  id: string;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  dueDate: string;
+  /** Un seul responsable obligatoire */
+  assigneeId: string;
+  /** Zéro, un ou plusieurs observateurs */
+  observerIds: string[];
+  linkedEntityType?: RecordEntityType;
+  linkedEntityId?: string;
+  createdAt: string;
 }
 
 export interface CreateCompanyInput {
@@ -194,3 +274,128 @@ export type CreateInteractionInput = TenantScoped & {
   occurredAt: string;
   authorName: string;
 } & (B2BInteractionTarget | B2CInteractionTarget);
+
+export interface CreateLeadInput {
+  organizationId: string;
+  title: string;
+  source: string;
+  segment: InteractionScope;
+  estimatedValueEur: number;
+  status: LeadStatus;
+  companyId?: string;
+  contactId?: string;
+  individualId?: string;
+  ownerId: string;
+  notes: string;
+}
+
+export interface CreateOpportunityInput {
+  organizationId: string;
+  title: string;
+  stage: OpportunityStage;
+  amountEur: number;
+  probabilityPct: number;
+  expectedCloseDate: string;
+  segment: InteractionScope;
+  companyId?: string;
+  contactId?: string;
+  individualId?: string;
+  ownerId: string;
+  notes: string;
+}
+
+export interface CreateTaskInput {
+  organizationId: string;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  dueDate: string;
+  assigneeId: string;
+  observerIds: string[];
+  linkedEntityType?: RecordEntityType;
+  linkedEntityId?: string;
+}
+
+export type PortalLogoStyle = 'orvex' | 'monogram' | 'hexagon' | 'text';
+
+export interface PortalVisibleSections {
+  accountInfo: boolean;
+  opportunities: boolean;
+  tasks: boolean;
+  communications: boolean;
+}
+
+export interface PortalConfig extends TenantScoped {
+  portalTitle: string;
+  logoStyle: PortalLogoStyle;
+  logoLabel: string;
+  primaryColor: string;
+  accentColor: string;
+  backgroundColor: string;
+  welcomeTitle: string;
+  welcomeMessage: string;
+  visibleSections: PortalVisibleSections;
+}
+
+export type PortalAccessStatus = 'En attente' | 'Validé' | 'Suspendu';
+
+export interface ClientPortalAccount extends TenantScoped {
+  id: string;
+  scope: InteractionScope;
+  companyId?: string;
+  contactId?: string;
+  individualId?: string;
+  displayName: string;
+  email: string;
+  accessStatus: PortalAccessStatus;
+  validatedAt?: string;
+  validatedByMemberId?: string;
+}
+
+export interface PortalMessage extends TenantScoped {
+  id: string;
+  portalAccountId: string;
+  senderType: 'Entreprise' | 'Client';
+  senderName: string;
+  body: string;
+  sentAt: string;
+}
+
+export type PortalPage = 'home' | 'account' | 'opportunities' | 'tasks' | 'messages';
+
+/**
+ * Projection strictement filtrée pour le Portail Client.
+ * Les notes internes (`notes`) et les interactions internes (`Note interne`)
+ * sont volontairement exclues de ce contrat de données.
+ */
+export interface ClientPortalSnapshot {
+  organizationName: string;
+  config: PortalConfig;
+  account: ClientPortalAccount;
+  isValidated: boolean;
+  accountSummary: {
+    title: string;
+    subtitle: string;
+    email: string;
+    phone: string;
+    city: string;
+    details: Array<{ label: string; value: string }>;
+  } | null;
+  opportunities: Array<{
+    id: string;
+    title: string;
+    stage: OpportunityStage;
+    amountEur: number;
+    expectedCloseDate: string;
+  }>;
+  tasks: Array<{
+    id: string;
+    title: string;
+    status: TaskStatus;
+    priority: TaskPriority;
+    dueDate: string;
+  }>;
+  messages: PortalMessage[];
+}
+

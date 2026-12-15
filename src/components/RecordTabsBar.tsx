@@ -12,10 +12,15 @@ interface RecordTabsBarProps {
 }
 
 const SECTION_LABELS: Record<CrmNavSection, string> = {
-  overview: 'Vue d’ensemble',
+  overview: 'Tableau de bord',
   companies: 'Liste : Entreprises',
   individuals: 'Liste : Particuliers',
   contacts: 'Liste : Contacts',
+  pipeline: 'Prospects & Pipeline',
+  billing: 'Ventes & Facturation',
+  interactions: 'Historique des interactions',
+  tasks: 'Tâches CRM',
+  admin: 'Portail & Permissions',
 };
 
 export function RecordTabsBar({
@@ -40,7 +45,7 @@ export function RecordTabsBar({
 
   return (
     <div className="flex items-center justify-between gap-3 border-b border-[#E2E0D8] bg-[#FAF9F6] px-4 lg:px-6">
-      <div className="flex items-center gap-1 overflow-x-auto orvex-scroll py-1.5">
+      <div className="flex min-w-0 items-center gap-1 overflow-x-auto orvex-scroll py-1.5">
         {/* Directory root tab */}
         <button
           type="button"
@@ -81,11 +86,11 @@ export function RecordTabsBar({
               >
                 <Icon
                   className={`h-3.5 w-3.5 shrink-0 ${
-                    isActive ? 'text-[#0E7C70]' : 'text-[#737E91]'
+                    isActive ? 'text-[#0E7C70]' : 'text-[#525D70]'
                   }`}
                 />
                 <span className="max-w-[160px] truncate">{tab.label}</span>
-                <span className="text-[11px] text-[#737E91] font-normal hidden sm:inline">
+                <span className="text-[11px] text-[#525D70] font-normal hidden sm:inline">
                   · {tab.sublabel}
                 </span>
               </button>
@@ -96,7 +101,7 @@ export function RecordTabsBar({
                   onCloseTab(tab.key);
                 }}
                 aria-label={`Fermer la fiche ${tab.label}`}
-                className="mr-1.5 rounded p-1 text-[#737E91] hover:bg-[#F4F3EF] hover:text-[#101827] transition-colors"
+                className="mr-1.5 rounded p-1 text-[#525D70] hover:bg-[#F4F3EF] hover:text-[#101827] transition-colors"
               >
                 <X className="h-3 w-3" />
               </button>

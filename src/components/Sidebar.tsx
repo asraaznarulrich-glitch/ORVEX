@@ -1,25 +1,39 @@
 import {
   Building2,
+  CheckSquare,
   ChevronDown,
   Database,
+  ExternalLink,
+  Kanban,
   LayoutGrid,
+  MessageSquare,
+  Receipt,
+  Shield,
   UserCheck,
   Users,
   X,
 } from 'lucide-react';
-import { CrmNavSection, Organization } from '../types/crm';
+import { CrmNavSection, Organization, TeamMember } from '../types/crm';
 
 interface SidebarProps {
   organizations: Organization[];
   activeOrganizationId: string;
   onSelectOrganization: (organizationId: string) => void;
+  teamMembers: TeamMember[];
+  activeUserId: string;
+  onSelectUser: (memberId: string) => void;
   activeSection: CrmNavSection;
   hasActiveRecordTab: boolean;
   onSelectSection: (section: CrmNavSection) => void;
+  onOpenClientPortal: () => void;
   counts: {
     companies: number;
     individuals: number;
     contacts: number;
+    opportunities: number;
+    interactions: number;
+    tasks: number;
+    billing?: number;
   };
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -29,25 +43,41 @@ export function Sidebar({
   organizations,
   activeOrganizationId,
   onSelectOrganization,
+  teamMembers,
+  activeUserId,
+  onSelectUser,
   activeSection,
   hasActiveRecordTab,
   onSelectSection,
+  onOpenClientPortal,
   counts,
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
   const activeOrg = organizations.find((o) => o.id === activeOrganizationId);
+  const activeUser = teamMembers.find((m) => m.id === activeUserId) ?? teamMembers[0];
 
   const navItems: Array<{
     id: CrmNavSection;
     label: string;
     icon: typeof LayoutGrid;
     count?: number;
+    badge?: string;
   }> = [
-    { id: 'overview', label: 'Vue d’ensemble', icon: LayoutGrid },
+    { id: 'overview', label: 'Tableau de bord', icon: LayoutGrid },
     { id: 'companies', label: 'Entreprises', icon: Building2, count: counts.companies },
     { id: 'individuals', label: 'Particuliers', icon: UserCheck, count: counts.individuals },
     { id: 'contacts', label: 'Contacts', icon: Users, count: counts.contacts },
+    { id: 'pipeline', label: 'Prospects & Pipeline', icon: Kanban, count: counts.opportunities },
+    { id: 'billing', label: 'Ventes & Facturation', icon: Receipt, count: counts.billing },
+    { id: 'interactions', label: 'Interactions', icon: MessageSquare, count: counts.interactions },
+    { id: 'tasks', label: 'Tâches', icon: CheckSquare, count: counts.tasks },
+    {
+      id: 'admin',
+      label: 'Portail & Permissions',
+      icon: Shield,
+      badge: activeUser?.crmRole === 'Admin' ? 'Admin' : 'Restreint',
+    },
   ];
 
   const sidebarContent = (
@@ -90,42 +120,79 @@ export function Sidebar({
       </div>
 
       {/* Multi-organization switcher (organizationId scoping) */}
-      <div className="px-4 py-4 border-b border-white/10">
-        <label
-          htmlFor="orvex-org-selector"
-          className="block text-[11px] font-medium text-[#A9B1BE] mb-1.5"
-        >
-          Espace organisation
-        </label>
-        <div className="relative">
-          <select
-            id="orvex-org-selector"
-            value={activeOrganizationId}
-            onChange={(e) => onSelectOrganization(e.target.value)}
-            className="w-full appearance-none rounded-lg border border-white/15 bg-white/5 px-3 py-2 pr-8 text-sm font-medium text-white outline-none transition-colors hover:border-[#32CDBB]/60 focus-visible:border-[#32CDBB] focus-visible:ring-1 focus-visible:ring-[#32CDBB]"
+      <div className="px-4 py-3.5 border-b border-white/10 space-y-3">
+        <div>
+          <label
+            htmlFor="orvex-org-selector"
+            className="block text-[11px] font-medium text-[#A9B1BE] mb-1"
           >
-            {organizations.map((org) => (
-              <option key={org.id} value={org.id} className="bg-[#101827] text-white">
-                {org.name}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            aria-hidden="true"
-            className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A9B1BE]"
-          />
+            Espace organisation
+          </label>
+          <div className="relative">
+            <select
+              id="orvex-org-selector"
+              value={activeOrganizationId}
+              onChange={(e) => onSelectOrganization(e.target.value)}
+              className="w-full appearance-none rounded-lg border border-white/15 bg-white/5 px-3 py-2 pr-8 text-xs font-medium text-white outline-none transition-colors hover:border-[#32CDBB]/60 focus-visible:border-[#32CDBB] focus-visible:ring-1 focus-visible:ring-[#32CDBB]"
+            >
+              {organizations.map((org) => (
+                <option key={org.id} value={org.id} className="bg-[#101827] text-white">
+                  {org.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A9B1BE]"
+            />
+          </div>
+          {activeOrg && (
+            <p className="mt-1 truncate font-mono text-[10px] text-[#A9B1BE]">
+              ID : {activeOrg.id}
+            </p>
+          )}
         </div>
-        {activeOrg && (
-          <p className="mt-2 truncate font-mono text-[11px] text-[#A9B1BE]">
-            ID : {activeOrg.id}
-          </p>
-        )}
+
+        {/* Simulated User / Role selector */}
+        <div>
+          <label
+            htmlFor="orvex-user-selector"
+            className="block text-[11px] font-medium text-[#A9B1BE] mb-1"
+          >
+            Session simulée (sans auth réelle)
+          </label>
+          <div className="relative">
+            <select
+              id="orvex-user-selector"
+              value={activeUser?.id ?? ''}
+              onChange={(e) => onSelectUser(e.target.value)}
+              className="w-full appearance-none rounded-lg border border-white/15 bg-white/5 px-3 py-2 pr-8 text-xs font-medium text-white outline-none transition-colors hover:border-[#32CDBB]/60 focus-visible:border-[#32CDBB] focus-visible:ring-1 focus-visible:ring-[#32CDBB]"
+            >
+              {teamMembers.map((member) => (
+                <option key={member.id} value={member.id} className="bg-[#101827] text-white">
+                  {member.name} ({member.crmRole})
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A9B1BE]"
+            />
+          </div>
+          {activeUser && (
+            <p className="mt-1 text-[11px] text-[#32CDBB]">
+              {activeUser.crmRole === 'Admin'
+                ? 'Rôle : Admin (configuration générale)'
+                : 'Rôle : Utilisateur (vues privées)'}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Primary CRM navigation */}
-      <nav aria-label="Navigation CRM" className="flex-1 px-3 py-5 space-y-1 overflow-y-auto orvex-scroll">
-        <p className="px-2.5 pb-2 text-[11px] font-medium text-[#A9B1BE]">
-          Module CRM
+      <nav aria-label="Navigation CRM" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto orvex-scroll">
+        <p className="px-2.5 pb-1.5 text-[11px] font-medium text-[#A9B1BE]">
+          Module CRM interne
         </p>
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -139,7 +206,7 @@ export function Sidebar({
                 onSelectSection(item.id);
                 onCloseMobile();
               }}
-              className={`group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+              className={`group flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
                 isActive
                   ? 'bg-[#32CDBB]/15 text-white'
                   : isContextSection
@@ -157,7 +224,7 @@ export function Sidebar({
                 />
                 <span className="truncate">{item.label}</span>
               </span>
-              {typeof item.count === 'number' && (
+              {typeof item.count === 'number' ? (
                 <span
                   className={`font-mono text-xs tabular-nums ${
                     isActive ? 'text-[#32CDBB]' : 'text-[#A9B1BE]'
@@ -165,22 +232,37 @@ export function Sidebar({
                 >
                   {item.count}
                 </span>
-              )}
+              ) : item.badge ? (
+                <span className="text-[11px] text-[#A9B1BE]">{item.badge}</span>
+              ) : null}
             </button>
           );
         })}
+
+        <div className="pt-4">
+          <button
+            type="button"
+            onClick={() => {
+              onOpenClientPortal();
+              onCloseMobile();
+            }}
+            className="flex w-full items-center justify-between rounded-lg border border-[#32CDBB]/40 bg-[#32CDBB]/10 px-3 py-2.5 text-xs font-semibold text-[#32CDBB] hover:bg-[#32CDBB]/20 transition-colors whitespace-nowrap"
+          >
+            <span>Ouvrir le portail client</span>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+          </button>
+        </div>
       </nav>
 
       {/* Clear Sample Data notice & architecture readiness */}
-      <div className="px-4 py-4 border-t border-white/10">
+      <div className="px-4 py-3.5 border-t border-white/10">
         <div className="rounded-lg border border-[#32CDBB]/35 bg-[#32CDBB]/10 p-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#32CDBB]">
             <Database className="h-3.5 w-3.5 shrink-0" />
             <span>Données d’exemple</span>
           </div>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-[#A9B1BE]">
-            Jeu de démonstration en mémoire sans base de données ni authentification.
-            Couche d’accès isolée pour branchement Supabase ultérieur.
+          <p className="mt-1 text-[11px] leading-relaxed text-[#A9B1BE]">
+            Permissions simulées sans auth réelle, ni base de données ni Firebase.
           </p>
         </div>
       </div>
