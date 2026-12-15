@@ -128,6 +128,7 @@ export type CrmNavSection =
   | 'pipeline'
   | 'interactions'
   | 'tasks'
+  | 'projects'
   | 'billing'
   | 'admin';
 
@@ -145,10 +146,11 @@ export type CrmUserRole = 'Admin' | 'Utilisateur';
 
 export interface TeamMember extends TenantScoped {
   id: string;
+  userId?: string;
   name: string;
   role: string;
   email: string;
-  /** Rôle CRM simulé : Admin (configuration générale) ou Utilisateur (vues privées) */
+  /** Rôle CRM : Admin (configuration générale) ou Utilisateur (vues privées) */
   crmRole: CrmUserRole;
 }
 
@@ -209,6 +211,10 @@ export interface CrmTask extends TenantScoped {
   observerIds: string[];
   linkedEntityType?: RecordEntityType;
   linkedEntityId?: string;
+  /** Champs optionnels pour réutilisation directe dans le module Projets (tâches et sous-tâches) */
+  projectId?: string;
+  milestoneId?: string;
+  parentTaskId?: string;
   createdAt: string;
 }
 
@@ -315,6 +321,9 @@ export interface CreateTaskInput {
   observerIds: string[];
   linkedEntityType?: RecordEntityType;
   linkedEntityId?: string;
+  projectId?: string;
+  milestoneId?: string;
+  parentTaskId?: string;
 }
 
 export type PortalLogoStyle = 'orvex' | 'monogram' | 'hexagon' | 'text';
@@ -342,6 +351,7 @@ export type PortalAccessStatus = 'En attente' | 'Validé' | 'Suspendu';
 
 export interface ClientPortalAccount extends TenantScoped {
   id: string;
+  portalUserId?: string;
   scope: InteractionScope;
   companyId?: string;
   contactId?: string;
@@ -397,5 +407,38 @@ export interface ClientPortalSnapshot {
     dueDate: string;
   }>;
   messages: PortalMessage[];
+}
+
+export type InvitationStatus = 'En attente' | 'Acceptée' | 'Révoquée' | 'Expirée';
+
+export interface OrganizationInvitation extends TenantScoped {
+  id: string;
+  email: string;
+  roleTitle: string;
+  crmRole: CrmUserRole;
+  token: string;
+  status: InvitationStatus;
+  invitedByUserId?: string;
+  createdAt: string;
+  expiresAt: string;
+  acceptedAt?: string;
+}
+
+export interface AuditLogEntry extends TenantScoped {
+  id: string;
+  actorUserId?: string;
+  actorEmail?: string;
+  action: string;
+  entityType: string;
+  entityId?: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AuthUserSummary {
+  id: string;
+  email: string;
+  emailConfirmed: boolean;
+  fullName?: string;
 }
 

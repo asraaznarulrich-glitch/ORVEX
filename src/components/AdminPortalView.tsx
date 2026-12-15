@@ -1,14 +1,19 @@
 import { FormEvent, useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  ClipboardCopy,
   ExternalLink,
+  History,
   Lock,
+  MailPlus,
   Palette,
   Send,
   Shield,
+  Trash2,
   Users,
 } from 'lucide-react';
 import {
+  AuditLogEntry,
   ClientPortalAccount,
   Company,
   Contact,
@@ -16,6 +21,7 @@ import {
   CrmUserRole,
   Individual,
   InteractionScope,
+  OrganizationInvitation,
   PortalAccessStatus,
   PortalConfig,
   PortalLogoStyle,
@@ -38,8 +44,11 @@ import {
 
 interface AdminPortalViewProps {
   organizationId: string;
+  isSupabaseMode?: boolean;
   currentUser: TeamMember;
   teamMembers: TeamMember[];
+  invitations?: OrganizationInvitation[];
+  auditLogs?: AuditLogEntry[];
   portalConfig: PortalConfig;
   portalAccounts: ClientPortalAccount[];
   companies: Company[];
@@ -60,15 +69,24 @@ interface AdminPortalViewProps {
   }) => Promise<void>;
   onSendEnterpriseMessage: (portalAccountId: string, body: string) => Promise<void>;
   onUpdateMemberRole: (memberId: string, role: CrmUserRole) => Promise<void>;
+  onCreateInvitation?: (params: {
+    email: string;
+    roleTitle: string;
+    crmRole: CrmUserRole;
+  }) => Promise<void>;
+  onRevokeInvitation?: (invitationId: string) => Promise<void>;
   onOpenClientPortal: (portalAccountId?: string) => void;
 }
 
-type AdminTab = 'portal_design' | 'client_access' | 'permissions';
+type AdminTab = 'portal_design' | 'client_access' | 'permissions' | 'audit';
 
 export function AdminPortalView({
   organizationId,
+  isSupabaseMode = false,
   currentUser,
   teamMembers,
+  invitations = [],
+  auditLogs = [],
   portalConfig,
   portalAccounts,
   companies,
@@ -81,6 +99,8 @@ export function AdminPortalView({
   onCreatePortalAccount,
   onSendEnterpriseMessage,
   onUpdateMemberRole,
+  onCreateInvitation,
+  onRevokeInvitation,
   onOpenClientPortal,
 }: AdminPortalViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('portal_design');
@@ -102,6 +122,12 @@ export function AdminPortalView({
     portalAccounts[0]?.id ?? ''
   );
   const [messageInput, setMessageInput] = useState('');
+
+  // Invitations state
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRoleTitle, setInviteRoleTitle] = useState('Chargé de compte');
+  const [inviteCrmRole, setInviteCrmRole] = useState<CrmUserRole>('Utilisateur');
+  const [copiedTokenId, setCopiedTokenId] = useState<string | null>(null);
 
   useEffect(() => {
     setDraftConfig(portalConfig);
@@ -153,9 +179,9 @@ export function AdminPortalView({
           <strong className="text-[#101827]">Administrateurs CRM</strong>.
         </p>
         <p className="mt-3 text-xs text-[#0E7C70] font-medium">
-          Note : les permissions affichées sont simulées côté interface et couche d’accès
-          sans authentification réelle. Changez d’utilisateur actif dans le menu latéral
-          pour tester le profil Administrateur.
+          {isSupabaseMode
+            ? 'Contrôle d’accès appliqué par Supabase Auth et PostgreSQL RLS.'
+            : 'Note : les permissions affichées sont simulées côté interface et couche d’accès sans authentification réelle. Changez d’utilisateur actif dans le menu latéral pour tester le profil Administrateur.'}
         </p>
       </SurfaceCard>
     );
@@ -171,7 +197,11 @@ export function AdminPortalView({
     setSavedBanner(null);
     try {
       await onSavePortalConfig(draftConfig);
-      setSavedBanner('Configuration du portail enregistrée dans les données d’exemple.');
+      setSavedBanner(
+        isSupabaseMode
+          ? 'Configuration du portail enregistrée dans Supabase.'
+          : 'Configuration du portail enregistrée dans les données d’exemple.'
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erreur de sauvegarde.');
     }
@@ -225,6 +255,32 @@ export function AdminPortalView({
     }
   };
 
+  const handleSendInvitation = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!onCreateInvitation || !inviteEmail.trim()) return;
+    setErrorMsg(null);
+    setSavedBanner(null);
+    try {
+      await onCreateInvitation({
+        email: inviteEmail.trim(),
+        roleTitle: inviteRoleTitle.trim() || 'Collaborateur',
+        crmRole: inviteCrmRole,
+      });
+      setInviteEmail('');
+      setSavedBanner('Invitation créée avec succès.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erreur création invitation.');
+    }
+  };
+
+  const handleCopyInviteLink = async (inv: OrganizationInvitation) => {
+    if (typeof window === 'undefined' || !navigator.clipboard) return;
+    const url = `${window.location.origin}/?invite=${encodeURIComponent(inv.token)}`;
+    await navigator.clipboard.writeText(url);
+    setCopiedTokenId(inv.id);
+    setTimeout(() => setCopiedTokenId(null), 2000);
+  };
+
   const selectedAccount = portalAccounts.find((a) => a.id === selectedAccountId);
   const selectedMessages = selectedAccountId
     ? portalMessagesByAccount[selectedAccountId] ?? []
@@ -233,7 +289,11 @@ export function AdminPortalView({
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Administration CRM · Permissions simulées (sans authentification réelle)"
+        eyebrow={
+          isSupabaseMode
+            ? 'Administration CRM · Supabase Auth & PostgreSQL RLS'
+            : 'Administration CRM · Permissions simulées (sans authentification réelle)'
+        }
         title="Portail client, personnalisation & permissions"
         actions={
           <Button
@@ -294,7 +354,26 @@ export function AdminPortalView({
           }`}
         >
           <Shield className="h-3.5 w-3.5 text-[#0E7C70]" />
-          <span>Utilisateurs &amp; permissions simulées ({teamMembers.length})</span>
+          <span>
+            {isSupabaseMode
+              ? `Équipe, invitations & rôles (${teamMembers.length})`
+              : `Utilisateurs & permissions simulées (${teamMembers.length})`}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'audit'}
+          onClick={() => setActiveTab('audit')}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            activeTab === 'audit'
+              ? 'bg-white text-[#101827] shadow-xs'
+              : 'text-[#525D70] hover:text-[#101827]'
+          }`}
+        >
+          <History className="h-3.5 w-3.5 text-[#0E7C70]" />
+          <span>Journal d’audit ({auditLogs.length})</span>
         </button>
       </div>
 
@@ -713,7 +792,9 @@ export function AdminPortalView({
           <SurfaceCard padded className="flex flex-col gap-4 self-start">
             <div>
               <h3 className="text-sm font-semibold text-[#101827]">
-                Messagerie intégrée (simulé)
+                {isSupabaseMode
+                  ? 'Messagerie intégrée (Supabase)'
+                  : 'Messagerie intégrée (simulé)'}
               </h3>
               <p className="mt-0.5 text-xs text-[#525D70]">
                 {selectedAccount
@@ -770,65 +851,173 @@ export function AdminPortalView({
         </div>
       )}
 
-      {/* TAB 3: Simulated Users & Permissions */}
+      {/* TAB 3: Users, Invitations & Permissions */}
       {activeTab === 'permissions' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <SurfaceCard className="lg:col-span-2">
-            <CardSectionHeader
-              icon={Users}
-              title="Membres de l’organisation & rôles CRM (permissions simulées)"
-              description="Basculez le rôle d’un membre entre Administrateur CRM et Utilisateur."
-            />
+          <div className="lg:col-span-2 space-y-6">
+            <SurfaceCard>
+              <CardSectionHeader
+                icon={Users}
+                title={
+                  isSupabaseMode
+                    ? 'Membres de l’organisation & rôles CRM'
+                    : 'Membres de l’organisation & rôles CRM (permissions simulées)'
+                }
+                description="Basculez le rôle d’un membre entre Administrateur CRM et Utilisateur."
+              />
 
-            <div className="divide-y divide-[#E2E0D8]">
-              {teamMembers.map((member) => (
-                <div
-                  key={member.id}
-                  className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-[#101827]">
-                        {member.name}
-                      </span>
-                      {member.id === currentUser.id && (
-                        <span className="text-[11px] font-medium text-[#0E7C70]">
-                          · Session simulée active
+              <div className="divide-y divide-[#E2E0D8]">
+                {teamMembers.map((member) => (
+                  <div
+                    key={member.id}
+                    className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-[#101827]">
+                          {member.name}
                         </span>
+                        {member.id === currentUser.id && (
+                          <span className="text-[11px] font-medium text-[#0E7C70]">
+                            {isSupabaseMode
+                              ? '· Compte connecté'
+                              : '· Session simulée active'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#525D70]">
+                        {member.role} · {member.email}
+                      </p>
+                    </div>
+
+                    <select
+                      aria-label={`Rôle CRM de ${member.name}`}
+                      value={member.crmRole}
+                      onChange={(e) =>
+                        handleRoleChange(member.id, e.target.value as CrmUserRole)
+                      }
+                      className={compactSelectClass}
+                    >
+                      <option value="Admin">Administrateur CRM</option>
+                      <option value="Utilisateur">Utilisateur (vues privées)</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </SurfaceCard>
+
+            {/* Invitations d'organisation */}
+            <SurfaceCard padded className="space-y-4">
+              <div className="flex items-center gap-2">
+                <MailPlus className="h-4 w-4 text-[#0E7C70]" />
+                <h3 className="text-sm font-semibold text-[#101827]">
+                  Invitations d’organisation
+                </h3>
+              </div>
+
+              {isSupabaseMode && onCreateInvitation ? (
+                <form
+                  onSubmit={handleSendInvitation}
+                  className="grid grid-cols-1 gap-3 sm:grid-cols-4 items-end"
+                >
+                  <FormField label="Adresse e-mail" required>
+                    <input
+                      type="email"
+                      required
+                      value={inviteEmail}
+                      onChange={(e) => setInviteEmail(e.target.value)}
+                      placeholder="collegue@entreprise.fr"
+                      className={inputBaseClass}
+                    />
+                  </FormField>
+                  <FormField label="Intitulé de poste">
+                    <input
+                      value={inviteRoleTitle}
+                      onChange={(e) => setInviteRoleTitle(e.target.value)}
+                      className={inputBaseClass}
+                    />
+                  </FormField>
+                  <FormField label="Rôle CRM">
+                    <select
+                      value={inviteCrmRole}
+                      onChange={(e) => setInviteCrmRole(e.target.value as CrmUserRole)}
+                      className={selectBaseClass}
+                    >
+                      <option value="Utilisateur">Utilisateur</option>
+                      <option value="Admin">Admin</option>
+                    </select>
+                  </FormField>
+                  <Button type="submit" variant="primary">
+                    Inviter
+                  </Button>
+                </form>
+              ) : (
+                <p className="text-xs text-[#525D70]">
+                  Les invitations par jeton et rattachement de compte sont actives dès que
+                  Supabase est configuré (`VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`).
+                </p>
+              )}
+
+              {invitations.length > 0 && (
+                <div className="divide-y divide-[#E2E0D8] border-t border-[#E2E0D8]">
+                  {invitations.map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#101827] truncate">
+                          {inv.email} · {inv.crmRole}
+                        </p>
+                        <p className="text-[#525D70] font-mono">
+                          {inv.status} · expire le {inv.expiresAt}
+                        </p>
+                      </div>
+                      {inv.status === 'En attente' && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline-accent"
+                            onClick={() => void handleCopyInviteLink(inv)}
+                          >
+                            <ClipboardCopy className="h-3 w-3" />
+                            <span>
+                              {copiedTokenId === inv.id ? 'Lien copié' : 'Copier lien'}
+                            </span>
+                          </Button>
+                          {onRevokeInvitation && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => void onRevokeInvitation(inv.id)}
+                            >
+                              <Trash2 className="h-3 w-3 text-red-700" />
+                              <span>Révoquer</span>
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </div>
-                    <p className="text-xs text-[#525D70]">
-                      {member.role} · {member.email}
-                    </p>
-                  </div>
-
-                  <select
-                    aria-label={`Rôle CRM de ${member.name}`}
-                    value={member.crmRole}
-                    onChange={(e) =>
-                      handleRoleChange(member.id, e.target.value as CrmUserRole)
-                    }
-                    className={compactSelectClass}
-                  >
-                    <option value="Admin">Administrateur CRM</option>
-                    <option value="Utilisateur">Utilisateur (vues privées)</option>
-                  </select>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </SurfaceCard>
+              )}
+            </SurfaceCard>
+          </div>
 
           <SurfaceCard padded className="space-y-4 self-start">
             <h3 className="text-sm font-semibold text-[#101827]">
-              Matrice des permissions simulées
+              {isSupabaseMode
+                ? 'Matrice des permissions RLS'
+                : 'Matrice des permissions simulées'}
             </h3>
             <div className="space-y-3 text-xs text-[#525D70] leading-relaxed">
               <div className="border-t border-[#E2E0D8] pt-3">
                 <p className="font-semibold text-[#101827]">Administrateur CRM</p>
                 <p className="mt-1">
                   Accès complet à la configuration générale du portail client, validation
-                  des comptes clients, gestion des rôles utilisateurs et vue globale sur
-                  toutes les opportunités, prospects et tâches.
+                  des comptes clients, gestion des rôles, invitations et journal d’audit.
                 </p>
               </div>
               <div className="border-t border-[#E2E0D8] pt-3">
@@ -842,12 +1031,69 @@ export function AdminPortalView({
                 </p>
               </div>
               <p className="border-t border-[#E2E0D8] pt-3 text-[11px] text-[#0E7C70] font-medium">
-                Attention : ces contrôles sont simulés sans authentification réelle ni
-                politiques RLS Supabase.
+                {isSupabaseMode
+                  ? 'Sécurité appliquée en base via PostgreSQL RLS (`is_org_member`, `is_org_admin`).'
+                  : 'Attention : ces contrôles sont simulés sans authentification réelle ni politiques RLS Supabase.'}
               </p>
             </div>
           </SurfaceCard>
         </div>
+      )}
+
+      {/* TAB 4: Immutable Audit Log */}
+      {activeTab === 'audit' && (
+        <SurfaceCard>
+          <CardSectionHeader
+            icon={History}
+            title="Journal d’audit des actions sensibles"
+            description="Trace immuable des créations d’organisations, changements de rôles, invitations, validations portail, conversions devis→facture et paiements."
+          />
+          {auditLogs.length === 0 ? (
+            <EmptyState
+              title={
+                isSupabaseMode
+                  ? 'Aucune entrée d’audit enregistrée pour cette organisation.'
+                  : 'Journal d’audit PostgreSQL disponible une fois Supabase connecté.'
+              }
+            />
+          ) : (
+            <div className="overflow-x-auto orvex-scroll">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#E2E0D8] bg-[#FAF9F6] text-[#525D70] font-medium">
+                    <th className="py-2.5 pl-6 pr-4">Date</th>
+                    <th className="py-2.5 px-4">Action</th>
+                    <th className="py-2.5 px-4">Acteur</th>
+                    <th className="py-2.5 px-4">Entité</th>
+                    <th className="py-2.5 pl-4 pr-6">Détails</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E0D8]">
+                  {auditLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="py-3 pl-6 pr-4 font-mono text-[#525D70] whitespace-nowrap tabular-nums">
+                        {log.createdAt.slice(0, 19).replace('T', ' ')}
+                      </td>
+                      <td className="py-3 px-4 font-mono font-semibold text-[#0E7C70] whitespace-nowrap">
+                        {log.action}
+                      </td>
+                      <td className="py-3 px-4 text-[#101827] whitespace-nowrap">
+                        {log.actorEmail ?? 'system'}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-[#525D70] whitespace-nowrap">
+                        {log.entityType}
+                        {log.entityId ? ` (${log.entityId.slice(0, 12)})` : ''}
+                      </td>
+                      <td className="py-3 pl-4 pr-6 font-mono text-[11px] text-[#525D70]">
+                        {JSON.stringify(log.metadata)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </SurfaceCard>
       )}
     </div>
   );

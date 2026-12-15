@@ -26,6 +26,8 @@ import {
   roundCurrency,
 } from './billingMath';
 import { crmRepository } from './crmRepository';
+import { isSupabaseConfigured } from '../lib/supabaseClient';
+import { SupabaseBillingRepository } from './supabaseBillingRepository';
 
 /**
  * Contrat d'accès aux données du module Ventes & Facturation ORVEX.
@@ -706,4 +708,6 @@ class LocalSampleBillingRepository implements IBillingRepository {
  * Instance unique exportée vers l'application.
  * Remplaçable par une implémentation Supabase sans modifier l'UI.
  */
-export const billingRepository: IBillingRepository = new LocalSampleBillingRepository();
+export const billingRepository: IBillingRepository = isSupabaseConfigured
+  ? new SupabaseBillingRepository()
+  : new LocalSampleBillingRepository();

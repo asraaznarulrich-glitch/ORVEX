@@ -26,16 +26,21 @@ import {
 } from './ui/DesignSystem';
 
 interface ClientPortalShellProps {
+  isSupabaseMode?: boolean;
+  isEnterprisePreview?: boolean;
   organizationName: string;
   portalAccounts: ClientPortalAccount[];
   activePortalAccountId: string;
   snapshot: ClientPortalSnapshot | null;
   onSelectPortalAccount: (portalAccountId: string) => void;
   onSendClientMessage: (portalAccountId: string, body: string) => Promise<void>;
-  onExitPortal: () => void;
+  onExitPortal?: () => void;
+  onSignOut?: () => void;
 }
 
 export function ClientPortalShell({
+  isSupabaseMode = false,
+  isEnterprisePreview = true,
   organizationName,
   portalAccounts,
   activePortalAccountId,
@@ -43,6 +48,7 @@ export function ClientPortalShell({
   onSelectPortalAccount,
   onSendClientMessage,
   onExitPortal,
+  onSignOut,
 }: ClientPortalShellProps) {
   const [activePage, setActivePage] = useState<PortalPage>('home');
   const [messageBody, setMessageBody] = useState('');
@@ -118,45 +124,67 @@ export function ClientPortalShell({
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: bgColor }}>
-      {/* Simulation control bar (clearly separates demo switcher from the client UI) */}
+      {/* Top Portal context bar */}
       <div className="bg-[#101827] text-[#F4F3EF] px-4 py-2.5 lg:px-8 border-b border-white/10">
         <div className="mx-auto max-w-[1160px] flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-3 min-w-0">
             <span className="font-semibold text-[#32CDBB]">
-              Portail Client (Espace séparé · Données d’exemple)
+              {isSupabaseMode
+                ? isEnterprisePreview
+                  ? 'Portail Client (Aperçu entreprise · Supabase RLS)'
+                  : 'Portail Client ORVEX (Espace sécurisé)'
+                : 'Portail Client (Espace séparé · Données d’exemple)'}
             </span>
-            <span className="text-[#A9B1BE] hidden sm:inline">
-              Permissions simulées sans authentification réelle
-            </span>
+            {!isSupabaseMode && (
+              <span className="text-[#A9B1BE] hidden sm:inline">
+                Permissions simulées sans authentification réelle
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3 max-w-full min-w-0">
-            <label className="flex flex-wrap items-center gap-2 text-[#A9B1BE] max-w-full min-w-0">
-              <span className="whitespace-nowrap">Compte client simulé :</span>
-              <select
-                value={activePortalAccountId}
-                onChange={(e) => {
-                  onSelectPortalAccount(e.target.value);
-                  setActivePage('home');
-                }}
-                className="max-w-full min-w-0 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-medium text-white outline-none focus-visible:border-[#32CDBB]"
-              >
-                {portalAccounts.map((acc) => (
-                  <option key={acc.id} value={acc.id} className="bg-[#101827] text-white">
-                    {acc.displayName} ({acc.accessStatus})
-                  </option>
-                ))}
-              </select>
-            </label>
+            {(portalAccounts.length > 1 || !isSupabaseMode) && (
+              <label className="flex flex-wrap items-center gap-2 text-[#A9B1BE] max-w-full min-w-0">
+                <span className="whitespace-nowrap">
+                  {isSupabaseMode ? 'Compte portail :' : 'Compte client simulé :'}
+                </span>
+                <select
+                  value={activePortalAccountId}
+                  onChange={(e) => {
+                    onSelectPortalAccount(e.target.value);
+                    setActivePage('home');
+                  }}
+                  className="max-w-full min-w-0 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-medium text-white outline-none focus-visible:border-[#32CDBB]"
+                >
+                  {portalAccounts.map((acc) => (
+                    <option key={acc.id} value={acc.id} className="bg-[#101827] text-white">
+                      {acc.displayName} ({acc.accessStatus})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
-            <button
-              type="button"
-              onClick={onExitPortal}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/20 px-3 py-1 text-xs font-medium text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Retour au CRM interne</span>
-            </button>
+            {onExitPortal && isEnterprisePreview && (
+              <button
+                type="button"
+                onClick={onExitPortal}
+                className="inline-flex items-center gap-1.5 rounded-md border border-white/20 px-3 py-1 text-xs font-medium text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Retour au CRM interne</span>
+              </button>
+            )}
+
+            {isSupabaseMode && onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex items-center gap-1.5 rounded-md border border-white/20 px-3 py-1 text-xs font-medium text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
+              >
+                <span>Déconnexion</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -210,7 +238,13 @@ export function ClientPortalShell({
         <div className="mx-auto max-w-[1160px]">
           {!snapshot ? (
             <SurfaceCard padded>
-              <EmptyState title="Aucun compte client configuré pour cette organisation dans les données d’exemple." />
+              <EmptyState
+                title={
+                  isSupabaseMode
+                    ? 'Aucun compte portail client validé ou associé à votre adresse e-mail.'
+                    : 'Aucun compte client configuré pour cette organisation dans les données d’exemple.'
+                }
+              />
             </SurfaceCard>
           ) : !snapshot.isValidated ? (
             /* STRICT ACCESS GATE: Client cannot access account info before company validation */
@@ -490,7 +524,9 @@ export function ClientPortalShell({
                         Messagerie avec {snapshot.organizationName}
                       </h2>
                       <p className="mt-0.5 text-xs text-[#525D70]">
-                        Messagerie simulée intégrée au portail client.
+                        {isSupabaseMode
+                          ? 'Messagerie sécurisée intégrée au portail client.'
+                          : 'Messagerie simulée intégrée au portail client.'}
                       </p>
                     </div>
 
@@ -560,8 +596,9 @@ export function ClientPortalShell({
             {config?.portalTitle ?? 'Portail Client'} · {organizationName}
           </span>
           <span>
-            Données d’exemple · Les notes internes CRM ne sont jamais affichées sur ce
-            portail
+            {isSupabaseMode
+              ? 'Accès protégé par Supabase RLS · Les notes internes CRM ne sont jamais affichées sur ce portail'
+              : 'Données d’exemple · Les notes internes CRM ne sont jamais affichées sur ce portail'}
           </span>
         </div>
       </footer>

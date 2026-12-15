@@ -18,7 +18,8 @@ const SECTION_LABELS: Record<CrmNavSection, string> = {
   contacts: 'Liste : Contacts',
   pipeline: 'Prospects & Pipeline',
   billing: 'Ventes & Facturation',
-  interactions: 'Historique des interactions',
+  projects: 'Projets & Tâches',
+  interactions: 'Interactions',
   tasks: 'Tâches CRM',
   admin: 'Portail & Permissions',
 };

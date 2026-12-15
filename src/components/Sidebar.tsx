@@ -4,9 +4,12 @@ import {
   ChevronDown,
   Database,
   ExternalLink,
+  FolderKanban,
   Kanban,
   LayoutGrid,
+  LogOut,
   MessageSquare,
+  PlusCircle,
   Receipt,
   Shield,
   UserCheck,
@@ -16,9 +19,13 @@ import {
 import { CrmNavSection, Organization, TeamMember } from '../types/crm';
 
 interface SidebarProps {
+  isSupabaseMode?: boolean;
+  authEmail?: string;
   organizations: Organization[];
   activeOrganizationId: string;
   onSelectOrganization: (organizationId: string) => void;
+  onCreateOrganization?: () => void;
+  onSignOut?: () => void;
   teamMembers: TeamMember[];
   activeUserId: string;
   onSelectUser: (memberId: string) => void;
@@ -34,15 +41,20 @@ interface SidebarProps {
     interactions: number;
     tasks: number;
     billing?: number;
+    projects?: number;
   };
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
 
 export function Sidebar({
+  isSupabaseMode = false,
+  authEmail,
   organizations,
   activeOrganizationId,
   onSelectOrganization,
+  onCreateOrganization,
+  onSignOut,
   teamMembers,
   activeUserId,
   onSelectUser,
@@ -70,6 +82,7 @@ export function Sidebar({
     { id: 'contacts', label: 'Contacts', icon: Users, count: counts.contacts },
     { id: 'pipeline', label: 'Prospects & Pipeline', icon: Kanban, count: counts.opportunities },
     { id: 'billing', label: 'Ventes & Facturation', icon: Receipt, count: counts.billing },
+    { id: 'projects', label: 'Projets & Tâches', icon: FolderKanban, count: counts.projects },
     { id: 'interactions', label: 'Interactions', icon: MessageSquare, count: counts.interactions },
     { id: 'tasks', label: 'Tâches', icon: CheckSquare, count: counts.tasks },
     {
@@ -151,42 +164,85 @@ export function Sidebar({
               ID : {activeOrg.id}
             </p>
           )}
-        </div>
-
-        {/* Simulated User / Role selector */}
-        <div>
-          <label
-            htmlFor="orvex-user-selector"
-            className="block text-[11px] font-medium text-[#A9B1BE] mb-1"
-          >
-            Session simulée (sans auth réelle)
-          </label>
-          <div className="relative">
-            <select
-              id="orvex-user-selector"
-              value={activeUser?.id ?? ''}
-              onChange={(e) => onSelectUser(e.target.value)}
-              className="w-full appearance-none rounded-lg border border-white/15 bg-white/5 px-3 py-2 pr-8 text-xs font-medium text-white outline-none transition-colors hover:border-[#32CDBB]/60 focus-visible:border-[#32CDBB] focus-visible:ring-1 focus-visible:ring-[#32CDBB]"
+          {isSupabaseMode && onCreateOrganization && (
+            <button
+              type="button"
+              onClick={onCreateOrganization}
+              className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#32CDBB] hover:underline"
             >
-              {teamMembers.map((member) => (
-                <option key={member.id} value={member.id} className="bg-[#101827] text-white">
-                  {member.name} ({member.crmRole})
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              aria-hidden="true"
-              className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A9B1BE]"
-            />
-          </div>
-          {activeUser && (
-            <p className="mt-1 text-[11px] text-[#32CDBB]">
-              {activeUser.crmRole === 'Admin'
-                ? 'Rôle : Admin (configuration générale)'
-                : 'Rôle : Utilisateur (vues privées)'}
-            </p>
+              <PlusCircle className="h-3 w-3" />
+              <span>Nouvelle organisation / invitation</span>
+            </button>
           )}
         </div>
+
+        {/* User session section (authenticated Supabase user vs simulated demo selector) */}
+        {isSupabaseMode ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-[#A9B1BE]">
+                Compte authentifié
+              </span>
+              {onSignOut && (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="inline-flex items-center gap-1 text-[11px] text-[#A9B1BE] hover:text-white"
+                >
+                  <LogOut className="h-3 w-3" />
+                  <span>Déconnexion</span>
+                </button>
+              )}
+            </div>
+            <p className="truncate text-xs font-semibold text-white">
+              {activeUser?.name ?? authEmail ?? 'Collaborateur'}
+            </p>
+            {authEmail && (
+              <p className="truncate text-[11px] text-[#A9B1BE]">{authEmail}</p>
+            )}
+            {activeUser && (
+              <p className="text-[11px] text-[#32CDBB]">
+                {activeUser.crmRole === 'Admin'
+                  ? 'Rôle : Admin (configuration générale)'
+                  : 'Rôle : Utilisateur (vues privées)'}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div>
+            <label
+              htmlFor="orvex-user-selector"
+              className="block text-[11px] font-medium text-[#A9B1BE] mb-1"
+            >
+              Session simulée (sans auth réelle)
+            </label>
+            <div className="relative">
+              <select
+                id="orvex-user-selector"
+                value={activeUser?.id ?? ''}
+                onChange={(e) => onSelectUser(e.target.value)}
+                className="w-full appearance-none rounded-lg border border-white/15 bg-white/5 px-3 py-2 pr-8 text-xs font-medium text-white outline-none transition-colors hover:border-[#32CDBB]/60 focus-visible:border-[#32CDBB] focus-visible:ring-1 focus-visible:ring-[#32CDBB]"
+              >
+                {teamMembers.map((member) => (
+                  <option key={member.id} value={member.id} className="bg-[#101827] text-white">
+                    {member.name} ({member.crmRole})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A9B1BE]"
+              />
+            </div>
+            {activeUser && (
+              <p className="mt-1 text-[11px] text-[#32CDBB]">
+                {activeUser.crmRole === 'Admin'
+                  ? 'Rôle : Admin (configuration générale)'
+                  : 'Rôle : Utilisateur (vues privées)'}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Primary CRM navigation */}
@@ -254,15 +310,17 @@ export function Sidebar({
         </div>
       </nav>
 
-      {/* Clear Sample Data notice & architecture readiness */}
+      {/* Clear Sample Data notice vs Connected Supabase badge */}
       <div className="px-4 py-3.5 border-t border-white/10">
         <div className="rounded-lg border border-[#32CDBB]/35 bg-[#32CDBB]/10 p-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#32CDBB]">
             <Database className="h-3.5 w-3.5 shrink-0" />
-            <span>Données d’exemple</span>
+            <span>{isSupabaseMode ? 'Supabase connecté' : 'Données d’exemple'}</span>
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-[#A9B1BE]">
-            Permissions simulées sans auth réelle, ni base de données ni Firebase.
+            {isSupabaseMode
+              ? 'PostgreSQL, Auth et sécurité par ligne (RLS) actifs.'
+              : 'Permissions simulées sans auth réelle, ni base de données ni Firebase.'}
           </p>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Lock, Menu } from 'lucide-react';
 import { AdminPortalView } from './components/AdminPortalView';
+import { AuthGateway, CreateOrganizationModal } from './components/AuthGateway';
 import { BillingView } from './components/BillingView';
 import { ClientPortalShell } from './components/ClientPortalShell';
 import { CreateEntityModal, CreateModalKind } from './components/CreateEntityModal';
@@ -12,12 +13,16 @@ import {
 import { InteractionsView } from './components/InteractionsView';
 import { OverviewView } from './components/OverviewView';
 import { PipelineView } from './components/PipelineView';
+import { ProjectsView } from './components/ProjectsView';
 import { RecordSheet } from './components/RecordSheet';
 import { RecordTabsBar } from './components/RecordTabsBar';
 import { Sidebar } from './components/Sidebar';
 import { TasksView } from './components/TasksView';
+import { isSupabaseConfigured } from './lib/supabaseClient';
+import { authService } from './services/authService';
 import { billingRepository } from './services/billingRepository';
 import { crmRepository } from './services/crmRepository';
+import { projectsRepository } from './services/projectsRepository';
 import {
   CatalogItem,
   CreateCatalogItemInput,
@@ -31,6 +36,8 @@ import {
   RecordManualPaymentInput,
 } from './types/billing';
 import {
+  AuditLogEntry,
+  AuthUserSummary,
   ClientPortalAccount,
   ClientPortalSnapshot,
   Company,
@@ -56,6 +63,7 @@ import {
   Opportunity,
   OpportunityStage,
   Organization,
+  OrganizationInvitation,
   PortalAccessStatus,
   PortalConfig,
   PortalMessage,
@@ -63,10 +71,42 @@ import {
   TaskStatus,
   TeamMember,
 } from './types/crm';
+import {
+  AssignProjectMemberInput,
+  CreateMilestoneInput,
+  CreateProjectFromQuoteInput,
+  CreateProjectInput,
+  CreateProjectTaskInput,
+  LogTimeEntryInput,
+  MilestoneStatus,
+  Project,
+  ProjectMilestone,
+  ProjectStatus,
+  ProjectTeamMember,
+  TimeEntry,
+} from './types/projects';
 
 export default function App() {
+  const isSupabaseMode = isSupabaseConfigured;
+
+  const [authReady, setAuthReady] = useState<boolean>(!isSupabaseMode);
+  const [authUser, setAuthUser] = useState<AuthUserSummary | null>(null);
+  const [passwordRecovery, setPasswordRecovery] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.location.hash === '#/reset-password'
+  );
+  const [initialInviteToken] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('invite') ?? '';
+  });
+  const [createOrgModalOpen, setCreateOrgModalOpen] = useState(false);
+
   const [organizations, setOrganizations] = useState<Organization[]>([]);
-  const [activeOrganizationId, setActiveOrganizationId] = useState<string>('org_orvex_paris');
+  const [activeOrganizationId, setActiveOrganizationId] = useState<string>(
+    isSupabaseMode ? '' : 'org_orvex_paris'
+  );
+  const [claimedPortalAccounts, setClaimedPortalAccounts] = useState<
+    ClientPortalAccount[]
+  >([]);
 
   const [companies, setCompanies] = useState<Company[]>([]);
   const [individuals, setIndividuals] = useState<Individual[]>([]);
@@ -77,6 +117,8 @@ export default function App() {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [tasks, setTasks] = useState<CrmTask[]>([]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [invitations, setInvitations] = useState<OrganizationInvitation[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [portalConfig, setPortalConfig] = useState<PortalConfig | null>(null);
   const [portalAccounts, setPortalAccounts] = useState<ClientPortalAccount[]>([]);
   const [portalMessagesByAccount, setPortalMessagesByAccount] = useState<
@@ -88,6 +130,11 @@ export default function App() {
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [payments, setPayments] = useState<ManualPayment[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectMilestones, setProjectMilestones] = useState<ProjectMilestone[]>([]);
+  const [projectMembers, setProjectMembers] = useState<ProjectTeamMember[]>([]);
+  const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
+  const [pendingProjectId, setPendingProjectId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [activeUserId, setActiveUserId] = useState<string>('tm_dupont');
@@ -106,100 +153,211 @@ export default function App() {
   const [createModalKind, setCreateModalKind] = useState<CreateModalKind>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const loadOrganizationData = useCallback(async (orgId: string) => {
+  const bootstrapSupabaseAccess = useCallback(async () => {
+    if (!isSupabaseMode) return;
     setLoading(true);
     try {
-      const [
-        orgs,
-        comps,
-        inds,
-        conts,
-        lnks,
-        ints,
-        lds,
-        opps,
-        tsks,
-        members,
-        pConfig,
-        pAccounts,
-        bSettings,
-        bCatalog,
-        bQuotes,
-        bInvoices,
-        bPayments,
-      ] = await Promise.all([
+      const { user } = await authService.getSession();
+      setAuthUser(user);
+      if (!user) {
+        setOrganizations([]);
+        setActiveOrganizationId('');
+        setClaimedPortalAccounts([]);
+        return;
+      }
+
+      if (initialInviteToken) {
+        try {
+          const joined = await authService.acceptInvitation(initialInviteToken);
+          if (typeof window !== 'undefined') {
+            window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+          }
+          setActiveOrganizationId(joined.organizationId);
+        } catch {
+          // L'utilisateur peut encore saisir ou corriger le jeton manuellement
+        }
+      }
+
+      const [orgs, claimed] = await Promise.all([
         crmRepository.listOrganizations(),
-        crmRepository.listCompanies(orgId),
-        crmRepository.listIndividuals(orgId),
-        crmRepository.listContacts(orgId),
-        crmRepository.listAllLinks(orgId),
-        crmRepository.listInteractions(orgId),
-        crmRepository.listLeads(orgId),
-        crmRepository.listOpportunities(orgId),
-        crmRepository.listTasks(orgId),
-        crmRepository.listTeamMembers(orgId),
-        crmRepository.getPortalConfig(orgId),
-        crmRepository.listPortalAccounts(orgId),
-        billingRepository.getBillingSettings(orgId),
-        billingRepository.listCatalogItems(orgId),
-        billingRepository.listQuotes(orgId),
-        billingRepository.listInvoices(orgId),
-        billingRepository.listPayments(orgId),
+        authService.claimAndListClientPortalAccounts().catch(() => []),
       ]);
-
-      const messageEntries = await Promise.all(
-        pAccounts.map(async (acc) => {
-          const msgs = await crmRepository.listPortalMessages(orgId, acc.id);
-          return [acc.id, msgs] as const;
-        })
-      );
-
       setOrganizations(orgs);
-      setCompanies(comps);
-      setIndividuals(inds);
-      setContacts(conts);
-      setLinks(lnks);
-      setInteractions(ints);
-      setLeads(lds);
-      setOpportunities(opps);
-      setTasks(tsks);
-      setTeamMembers(members);
-      setPortalConfig(pConfig);
-      setPortalAccounts(pAccounts);
-      setPortalMessagesByAccount(Object.fromEntries(messageEntries));
-      setBillingSettings(bSettings);
-      setCatalogItems(bCatalog);
-      setQuotes(bQuotes);
-      setInvoices(bInvoices);
-      setPayments(bPayments);
+      setClaimedPortalAccounts(claimed);
 
-      setActiveUserId((prev) => {
-        if (members.some((m) => m.id === prev)) return prev;
-        return members.find((m) => m.crmRole === 'Admin')?.id ?? members[0]?.id ?? '';
-      });
-
-      setActivePortalAccountId((prev) => {
-        if (pAccounts.some((a) => a.id === prev)) return prev;
-        return pAccounts[0]?.id ?? '';
-      });
+      if (orgs.length > 0) {
+        setActiveOrganizationId((prev) =>
+          orgs.some((o) => o.id === prev) ? prev : orgs[0].id
+        );
+      } else {
+        setActiveOrganizationId('');
+        if (claimed.length > 0) {
+          setViewMode('client_portal');
+          setActivePortalAccountId((prev) =>
+            claimed.some((a) => a.id === prev) ? prev : claimed[0].id
+          );
+        }
+      }
     } finally {
+      setAuthReady(true);
       setLoading(false);
     }
-  }, []);
+  }, [initialInviteToken, isSupabaseMode]);
 
   useEffect(() => {
+    if (!isSupabaseMode) return;
+    void bootstrapSupabaseAccess();
+    const unsubscribe = authService.onAuthStateChange((event, user) => {
+      setAuthUser(user);
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecovery(true);
+      } else if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+        setPasswordRecovery(false);
+        void bootstrapSupabaseAccess();
+      } else if (event === 'SIGNED_OUT') {
+        setPasswordRecovery(false);
+        setOrganizations([]);
+        setActiveOrganizationId('');
+        setClaimedPortalAccounts([]);
+        setPortalSnapshot(null);
+      }
+    });
+    return unsubscribe;
+  }, [bootstrapSupabaseAccess, isSupabaseMode]);
+
+  const loadOrganizationData = useCallback(
+    async (orgId: string) => {
+      if (!orgId) {
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      try {
+        const [
+          orgs,
+          comps,
+          inds,
+          conts,
+          lnks,
+          ints,
+          lds,
+          opps,
+          tsks,
+          members,
+          pConfig,
+          pAccounts,
+          bSettings,
+          bCatalog,
+          bQuotes,
+          bInvoices,
+          bPayments,
+          pProjects,
+          pMilestones,
+          pMembers,
+          pTimeEntries,
+          orgInvs,
+          orgAudits,
+        ] = await Promise.all([
+          crmRepository.listOrganizations(),
+          crmRepository.listCompanies(orgId),
+          crmRepository.listIndividuals(orgId),
+          crmRepository.listContacts(orgId),
+          crmRepository.listAllLinks(orgId),
+          crmRepository.listInteractions(orgId),
+          crmRepository.listLeads(orgId),
+          crmRepository.listOpportunities(orgId),
+          crmRepository.listTasks(orgId),
+          crmRepository.listTeamMembers(orgId),
+          crmRepository.getPortalConfig(orgId),
+          crmRepository.listPortalAccounts(orgId),
+          billingRepository.getBillingSettings(orgId),
+          billingRepository.listCatalogItems(orgId),
+          billingRepository.listQuotes(orgId),
+          billingRepository.listInvoices(orgId),
+          billingRepository.listPayments(orgId),
+          projectsRepository.listProjects(orgId),
+          projectsRepository.listMilestones(orgId),
+          projectsRepository.listProjectTeamMembers(orgId),
+          projectsRepository.listTimeEntries(orgId),
+          isSupabaseMode ? authService.listInvitations(orgId).catch(() => []) : Promise.resolve([]),
+          isSupabaseMode ? authService.listAuditLogs(orgId).catch(() => []) : Promise.resolve([]),
+        ]);
+
+        const messageEntries = await Promise.all(
+          pAccounts.map(async (acc) => {
+            const msgs = await crmRepository.listPortalMessages(orgId, acc.id);
+            return [acc.id, msgs] as const;
+          })
+        );
+
+        setOrganizations(orgs);
+        setCompanies(comps);
+        setIndividuals(inds);
+        setContacts(conts);
+        setLinks(lnks);
+        setInteractions(ints);
+        setLeads(lds);
+        setOpportunities(opps);
+        setTasks(tsks);
+        setTeamMembers(members);
+        setInvitations(orgInvs);
+        setAuditLogs(orgAudits);
+        setPortalConfig(pConfig);
+        setPortalAccounts(pAccounts);
+        setPortalMessagesByAccount(Object.fromEntries(messageEntries));
+        setBillingSettings(bSettings);
+        setCatalogItems(bCatalog);
+        setQuotes(bQuotes);
+        setInvoices(bInvoices);
+        setPayments(bPayments);
+        setProjects(pProjects);
+        setProjectMilestones(pMilestones);
+        setProjectMembers(pMembers);
+        setTimeEntries(pTimeEntries);
+
+        setActiveUserId((prev) => {
+          if (isSupabaseMode && authUser) {
+            const matched = members.find((m) => m.userId === authUser.id);
+            if (matched) return matched.id;
+          }
+          if (members.some((m) => m.id === prev)) return prev;
+          return members.find((m) => m.crmRole === 'Admin')?.id ?? members[0]?.id ?? '';
+        });
+
+        setActivePortalAccountId((prev) => {
+          if (pAccounts.some((a) => a.id === prev)) return prev;
+          return pAccounts[0]?.id ?? '';
+        });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [authUser, isSupabaseMode]
+  );
+
+  useEffect(() => {
+    if (isSupabaseMode && (!authReady || !authUser || !activeOrganizationId)) {
+      return;
+    }
     void loadOrganizationData(activeOrganizationId);
-  }, [activeOrganizationId, loadOrganizationData]);
+  }, [activeOrganizationId, authReady, authUser, isSupabaseMode, loadOrganizationData]);
 
   useEffect(() => {
     let cancelled = false;
     async function loadSnapshot() {
-      if (!activePortalAccountId) {
+      const targetList =
+        isSupabaseMode && organizations.length === 0
+          ? claimedPortalAccounts
+          : portalAccounts;
+      const targetAcc = targetList.find((a) => a.id === activePortalAccountId);
+      const targetOrgId = targetAcc?.organizationId || activeOrganizationId;
+
+      if (!activePortalAccountId || !targetOrgId) {
         if (!cancelled) setPortalSnapshot(null);
         return;
       }
       const snap = await crmRepository.getClientPortalSnapshot(
-        activeOrganizationId,
+        targetOrgId,
         activePortalAccountId
       );
       if (!cancelled) {
@@ -213,19 +371,22 @@ export default function App() {
   }, [
     activeOrganizationId,
     activePortalAccountId,
+    claimedPortalAccounts,
+    isSupabaseMode,
+    organizations.length,
     portalConfig,
     portalAccounts,
     portalMessagesByAccount,
   ]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && !passwordRecovery) {
       const targetHash = viewMode === 'client_portal' ? '#/portail' : '#/';
       if (window.location.hash !== targetHash) {
         window.history.replaceState(null, '', targetHash);
       }
     }
-  }, [viewMode]);
+  }, [passwordRecovery, viewMode]);
 
   const currentUser: TeamMember =
     teamMembers.find((m) => m.id === activeUserId) ??
@@ -434,15 +595,28 @@ export default function App() {
   };
 
   const handleSendClientMessage = async (portalAccountId: string, body: string) => {
-    const account = portalAccounts.find((a) => a.id === portalAccountId);
+    const allAccounts =
+      isSupabaseMode && organizations.length === 0
+        ? claimedPortalAccounts
+        : portalAccounts;
+    const account = allAccounts.find((a) => a.id === portalAccountId);
+    const targetOrgId = account?.organizationId || activeOrganizationId;
     await crmRepository.sendPortalMessage({
-      organizationId: activeOrganizationId,
+      organizationId: targetOrgId,
       portalAccountId,
       senderType: 'Client',
       senderName: account?.displayName ?? 'Client',
       body,
     });
-    await loadOrganizationData(activeOrganizationId);
+    if (isSupabaseMode && organizations.length === 0) {
+      const snap = await crmRepository.getClientPortalSnapshot(
+        targetOrgId,
+        portalAccountId
+      );
+      setPortalSnapshot(snap);
+    } else {
+      await loadOrganizationData(activeOrganizationId);
+    }
   };
 
   const handleUpdateMemberRole = async (memberId: string, role: CrmUserRole) => {
@@ -453,6 +627,27 @@ export default function App() {
       currentUser.id
     );
     await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleCreateInvitation = async (params: {
+    email: string;
+    roleTitle: string;
+    crmRole: CrmUserRole;
+  }) => {
+    await authService.createInvitation({
+      organizationId: activeOrganizationId,
+      ...params,
+    });
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleRevokeInvitation = async (invitationId: string) => {
+    await authService.revokeInvitation(activeOrganizationId, invitationId);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleSignOut = async () => {
+    await authService.signOut();
   };
 
   const handleUpdateBillingSettings = async (next: OrganizationBillingSettings) => {
@@ -521,6 +716,101 @@ export default function App() {
     await loadOrganizationData(activeOrganizationId);
   };
 
+  const handleCreateProject = async (input: CreateProjectInput): Promise<Project> => {
+    const created = await projectsRepository.createProject(input);
+    await loadOrganizationData(activeOrganizationId);
+    return created;
+  };
+
+  const handleCreateProjectFromQuote = async (
+    input: CreateProjectFromQuoteInput
+  ): Promise<Project> => {
+    const created = await projectsRepository.createProjectFromAcceptedQuote(input);
+    await loadOrganizationData(activeOrganizationId);
+    return created;
+  };
+
+  const handleCreateProjectFromBillingQuote = async (quoteId: string) => {
+    const created = await handleCreateProjectFromQuote({
+      organizationId: activeOrganizationId,
+      quoteId,
+      leadMemberId: currentUser.id,
+    });
+    setPendingProjectId(created.id);
+    setActiveSection('projects');
+    setActiveTabKey(null);
+  };
+
+  const handleUpdateProjectStatus = async (
+    projectId: string,
+    status: ProjectStatus
+  ) => {
+    await projectsRepository.updateProjectStatus(
+      activeOrganizationId,
+      projectId,
+      status
+    );
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleCreateMilestone = async (input: CreateMilestoneInput) => {
+    await projectsRepository.createMilestone(input);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleUpdateMilestoneStatus = async (
+    milestoneId: string,
+    status: MilestoneStatus
+  ) => {
+    await projectsRepository.updateMilestoneStatus(
+      activeOrganizationId,
+      milestoneId,
+      status
+    );
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleAssignProjectMember = async (input: AssignProjectMemberInput) => {
+    await projectsRepository.assignProjectMember(input);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleRemoveProjectMember = async (projectTeamMemberId: string) => {
+    await projectsRepository.removeProjectMember(
+      activeOrganizationId,
+      projectTeamMemberId
+    );
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleCreateProjectTask = async (input: CreateProjectTaskInput) => {
+    await projectsRepository.createProjectTask(input);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleUpdateProjectTaskStatus = async (
+    taskId: string,
+    status: TaskStatus
+  ) => {
+    await projectsRepository.updateProjectTaskStatus(
+      activeOrganizationId,
+      taskId,
+      status
+    );
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleLogTimeEntry = async (input: LogTimeEntryInput) => {
+    await projectsRepository.logTimeEntry(input);
+    await loadOrganizationData(activeOrganizationId);
+  };
+
+  const handleOpenProjectsModule = (projectId?: string) => {
+    setPendingProjectId(projectId ?? null);
+    setActiveSection('projects');
+    setActiveTabKey(null);
+  };
+
   const handleOpenClientPortal = (portalAccountId?: string) => {
     if (portalAccountId) {
       setActivePortalAccountId(portalAccountId);
@@ -528,17 +818,109 @@ export default function App() {
     setViewMode('client_portal');
   };
 
+  // Supabase Auth Gate (login, signup, email confirmation, password recovery, first org bootstrap)
+  if (isSupabaseMode) {
+    if (!authReady) {
+      return (
+        <div className="min-h-screen bg-[#F4F3EF] flex items-center justify-center p-6 text-sm text-[#525D70]">
+          Chargement de la session ORVEX...
+        </div>
+      );
+    }
+
+    if (passwordRecovery) {
+      return (
+        <AuthGateway
+          mode="password_recovery"
+          authUser={authUser}
+          onAuthenticated={bootstrapSupabaseAccess}
+          onOrganizationCreated={async (org) => {
+            setActiveOrganizationId(org.id);
+            await bootstrapSupabaseAccess();
+          }}
+          onInvitationAccepted={async (orgId) => {
+            setActiveOrganizationId(orgId);
+            await bootstrapSupabaseAccess();
+          }}
+        />
+      );
+    }
+
+    if (!authUser) {
+      return (
+        <AuthGateway
+          mode="auth"
+          portalIntent={viewMode === 'client_portal'}
+          authUser={null}
+          initialInviteToken={initialInviteToken}
+          onAuthenticated={bootstrapSupabaseAccess}
+          onOrganizationCreated={async (org) => {
+            setActiveOrganizationId(org.id);
+            await bootstrapSupabaseAccess();
+          }}
+          onInvitationAccepted={async (orgId) => {
+            setActiveOrganizationId(orgId);
+            await bootstrapSupabaseAccess();
+          }}
+          onSwitchToPortalLogin={() => setViewMode('client_portal')}
+          onSwitchToInternalLogin={() => setViewMode('crm')}
+        />
+      );
+    }
+
+    if (organizations.length === 0) {
+      if (viewMode === 'client_portal' || claimedPortalAccounts.length > 0) {
+        return (
+          <ClientPortalShell
+            isSupabaseMode
+            isEnterprisePreview={false}
+            organizationName={portalSnapshot?.organizationName ?? 'ORVEX'}
+            portalAccounts={claimedPortalAccounts}
+            activePortalAccountId={activePortalAccountId}
+            snapshot={portalSnapshot}
+            onSelectPortalAccount={setActivePortalAccountId}
+            onSendClientMessage={handleSendClientMessage}
+            onSignOut={() => void handleSignOut()}
+          />
+        );
+      }
+      return (
+        <AuthGateway
+          mode="create_org"
+          authUser={authUser}
+          initialInviteToken={initialInviteToken}
+          onAuthenticated={bootstrapSupabaseAccess}
+          onOrganizationCreated={async (org) => {
+            setActiveOrganizationId(org.id);
+            await bootstrapSupabaseAccess();
+          }}
+          onInvitationAccepted={async (orgId) => {
+            setActiveOrganizationId(orgId);
+            await bootstrapSupabaseAccess();
+          }}
+        />
+      );
+    }
+  }
+
   // Dedicated Client Portal layout & pages (completely separate from internal CRM)
   if (viewMode === 'client_portal') {
+    const portalList =
+      isSupabaseMode && organizations.length === 0
+        ? claimedPortalAccounts
+        : portalAccounts;
     return (
       <ClientPortalShell
-        organizationName={activeOrganization?.name ?? 'ORVEX'}
-        portalAccounts={portalAccounts}
+        isSupabaseMode={isSupabaseMode}
+        isEnterprisePreview={organizations.length > 0}
+        organizationName={activeOrganization?.name ?? portalSnapshot?.organizationName ?? 'ORVEX'}
+        portalAccounts={portalList}
         activePortalAccountId={activePortalAccountId}
         snapshot={portalSnapshot}
         onSelectPortalAccount={setActivePortalAccountId}
         onSendClientMessage={handleSendClientMessage}
         onExitPortal={() => setViewMode('crm')}
+        onSignOut={isSupabaseMode ? () => void handleSignOut() : undefined}
       />
     );
   }
@@ -552,6 +934,7 @@ export default function App() {
     contacts: 'Contacts',
     pipeline: 'Prospects & Pipeline',
     billing: 'Ventes & Facturation',
+    projects: 'Projets & Tâches',
     interactions: 'Interactions',
     tasks: 'Tâches',
     admin: 'Portail & Permissions',
@@ -560,9 +943,15 @@ export default function App() {
   return (
     <div className="flex min-h-screen bg-[#F4F3EF] text-[#101827]">
       <Sidebar
+        isSupabaseMode={isSupabaseMode}
+        authEmail={authUser?.email}
         organizations={organizations}
         activeOrganizationId={activeOrganizationId}
         onSelectOrganization={handleSelectOrganization}
+        onCreateOrganization={
+          isSupabaseMode ? () => setCreateOrgModalOpen(true) : undefined
+        }
+        onSignOut={isSupabaseMode ? () => void handleSignOut() : undefined}
         teamMembers={teamMembers}
         activeUserId={currentUser.id}
         onSelectUser={setActiveUserId}
@@ -578,6 +967,7 @@ export default function App() {
           interactions: interactions.length,
           tasks: visibleTasks.filter((t) => t.status !== 'Terminée').length,
           billing: quotes.length + invoices.length,
+          projects: projects.length,
         }}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -612,11 +1002,13 @@ export default function App() {
             <span className="hidden sm:inline text-xs text-[#525D70] whitespace-nowrap">
               {currentUser.name} ·{' '}
               <strong className="font-medium text-[#101827]">
-                {currentUser.crmRole} (simulé)
+                {isSupabaseMode
+                  ? currentUser.crmRole
+                  : `${currentUser.crmRole} (simulé)`}
               </strong>
             </span>
             <span className="text-xs font-medium text-[#0E7C70] border border-[#32CDBB]/60 bg-[#32CDBB]/12 rounded-md px-2.5 py-1 whitespace-nowrap">
-              Données d’exemple
+              {isSupabaseMode ? 'Supabase connecté' : 'Données d’exemple'}
             </span>
           </div>
         </header>
@@ -646,7 +1038,9 @@ export default function App() {
                   </span>
                 </div>
                 <span className="text-[#0E7C70] font-medium">
-                  Permissions simulées (sans auth réelle)
+                  {isSupabaseMode
+                    ? 'Rôle Utilisateur (PostgreSQL RLS)'
+                    : 'Permissions simulées (sans auth réelle)'}
                 </span>
               </div>
             )}
@@ -675,6 +1069,10 @@ export default function App() {
                 quotes={quotes}
                 invoices={invoices}
                 payments={payments}
+                projects={projects}
+                projectMilestones={projectMilestones}
+                projectMembers={projectMembers}
+                timeEntries={timeEntries}
                 onBackToList={() => setActiveTabKey(null)}
                 onOpenRecord={handleOpenRecord}
                 onLinkContactToCompany={handleLinkContactToCompany}
@@ -691,9 +1089,11 @@ export default function App() {
                 onCreateQuoteFromOpportunity={handleCreateQuoteFromOpportunity}
                 onConvertQuoteToInvoice={handleConvertQuoteToInvoice}
                 onOpenBillingModule={() => handleSelectSection('billing')}
+                onOpenProjectsModule={handleOpenProjectsModule}
               />
             ) : activeSection === 'overview' && activeOrganization ? (
               <OverviewView
+                isSupabaseMode={isSupabaseMode}
                 organization={activeOrganization}
                 companies={companies}
                 individuals={individuals}
@@ -771,6 +1171,39 @@ export default function App() {
                 onCreateInvoice={handleCreateInvoice}
                 onUpdateInvoiceStatus={handleUpdateInvoiceStatus}
                 onRecordManualPayment={handleRecordManualPayment}
+                onCreateProjectFromQuote={handleCreateProjectFromBillingQuote}
+              />
+            ) : activeSection === 'projects' ? (
+              <ProjectsView
+                organizationId={activeOrganizationId}
+                organizationName={activeOrganization?.name ?? 'ORVEX'}
+                currentUser={currentUser}
+                projects={projects}
+                milestones={projectMilestones}
+                projectMembers={projectMembers}
+                tasks={visibleTasks}
+                timeEntries={timeEntries}
+                companies={companies}
+                contacts={contacts}
+                individuals={individuals}
+                links={links}
+                teamMembers={teamMembers}
+                quotes={quotes}
+                invoices={invoices}
+                initialProjectId={pendingProjectId}
+                onConsumeInitialProjectId={() => setPendingProjectId(null)}
+                onOpenRecord={handleOpenRecord}
+                onOpenBillingModule={() => handleSelectSection('billing')}
+                onCreateProject={handleCreateProject}
+                onCreateProjectFromQuote={handleCreateProjectFromQuote}
+                onUpdateProjectStatus={handleUpdateProjectStatus}
+                onCreateMilestone={handleCreateMilestone}
+                onUpdateMilestoneStatus={handleUpdateMilestoneStatus}
+                onAssignProjectMember={handleAssignProjectMember}
+                onRemoveProjectMember={handleRemoveProjectMember}
+                onCreateProjectTask={handleCreateProjectTask}
+                onUpdateTaskStatus={handleUpdateProjectTaskStatus}
+                onLogTimeEntry={handleLogTimeEntry}
               />
             ) : activeSection === 'interactions' ? (
               <InteractionsView
@@ -799,8 +1232,11 @@ export default function App() {
               portalConfig && (
                 <AdminPortalView
                   organizationId={activeOrganizationId}
+                  isSupabaseMode={isSupabaseMode}
                   currentUser={currentUser}
                   teamMembers={teamMembers}
+                  invitations={invitations}
+                  auditLogs={auditLogs}
                   portalConfig={portalConfig}
                   portalAccounts={portalAccounts}
                   companies={companies}
@@ -813,6 +1249,12 @@ export default function App() {
                   onCreatePortalAccount={handleCreatePortalAccount}
                   onSendEnterpriseMessage={handleSendEnterpriseMessage}
                   onUpdateMemberRole={handleUpdateMemberRole}
+                  onCreateInvitation={
+                    isSupabaseMode ? handleCreateInvitation : undefined
+                  }
+                  onRevokeInvitation={
+                    isSupabaseMode ? handleRevokeInvitation : undefined
+                  }
                   onOpenClientPortal={handleOpenClientPortal}
                 />
               )
@@ -830,6 +1272,22 @@ export default function App() {
         onCreateIndividual={handleCreateIndividual}
         onCreateContact={handleCreateContact}
       />
+
+      {isSupabaseMode && (
+        <CreateOrganizationModal
+          open={createOrgModalOpen}
+          ownerName={authUser?.fullName}
+          onClose={() => setCreateOrgModalOpen(false)}
+          onCreated={async (org) => {
+            setActiveOrganizationId(org.id);
+            await bootstrapSupabaseAccess();
+          }}
+          onAcceptedInvite={async (orgId) => {
+            setActiveOrganizationId(orgId);
+            await bootstrapSupabaseAccess();
+          }}
+        />
+      )}
     </div>
   );
 }

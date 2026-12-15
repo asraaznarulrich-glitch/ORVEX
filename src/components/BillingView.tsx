@@ -91,6 +91,7 @@ interface BillingViewProps {
     status: 'Brouillon' | 'Envoyée' | 'En retard'
   ) => Promise<void>;
   onRecordManualPayment: (input: RecordManualPaymentInput) => Promise<void>;
+  onCreateProjectFromQuote?: (quoteId: string) => Promise<void>;
 }
 
 type BillingSubTab = 'quotes' | 'invoices' | 'catalog' | 'settings';
@@ -137,6 +138,7 @@ export function BillingView({
   onCreateInvoice,
   onUpdateInvoiceStatus,
   onRecordManualPayment,
+  onCreateProjectFromQuote,
 }: BillingViewProps) {
   const [subTab, setSubTab] = useState<BillingSubTab>('quotes');
   const [segmentFilter, setSegmentFilter] = useState<'Tous' | InteractionScope>('Tous');
@@ -867,14 +869,35 @@ export function BillingView({
                               Détails
                             </Button>
                             {quote.status === 'Accepté' && (
-                              <Button
-                                variant="outline-accent"
-                                size="sm"
-                                onClick={() => void handleConvertQuote(quote.id)}
-                              >
-                                <span>Transformer en facture</span>
-                                <ArrowRight className="h-3.5 w-3.5" />
-                              </Button>
+                              <>
+                                {onCreateProjectFromQuote && (
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => {
+                                      setActionError(null);
+                                      void onCreateProjectFromQuote(quote.id).catch(
+                                        (err) =>
+                                          setActionError(
+                                            err instanceof Error
+                                              ? err.message
+                                              : 'Impossible de créer le projet.'
+                                          )
+                                      );
+                                    }}
+                                  >
+                                    Créer un projet
+                                  </Button>
+                                )}
+                                <Button
+                                  variant="outline-accent"
+                                  size="sm"
+                                  onClick={() => void handleConvertQuote(quote.id)}
+                                >
+                                  <span>Transformer en facture</span>
+                                  <ArrowRight className="h-3.5 w-3.5" />
+                                </Button>
+                              </>
                             )}
                             {quote.status === 'Converti' && quote.convertedInvoiceId && (
                               <Button

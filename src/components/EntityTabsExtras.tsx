@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
+import { isSupabaseConfigured } from '../lib/supabaseClient';
 import {
   CheckSquare,
   ExternalLink,
@@ -652,9 +653,9 @@ export function EntityPortalTab({
                 <span className="inline-flex items-center gap-1.5">
                   <Lock className="h-3.5 w-3.5 shrink-0 text-[#0E7C70]" />
                   <span>
-                    Permissions simulées : votre rôle Utilisateur permet de consulter les
-                    accès et d’échanger avec le client, mais la validation d’accès est
-                    réservée aux Administrateurs CRM.
+                    {isSupabaseConfigured
+                      ? 'Accès restreint : votre rôle Utilisateur permet de consulter les accès et d’échanger avec le client, mais la validation d’accès est réservée aux Administrateurs CRM.'
+                      : 'Permissions simulées : votre rôle Utilisateur permet de consulter les accès et d’échanger avec le client, mais la validation d’accès est réservée aux Administrateurs CRM.'}
                   </span>
                 </span>
               </AlertBanner>
@@ -780,7 +781,7 @@ export function EntityPortalTab({
         <div className="flex items-center gap-2">
           <MessageSquare className="h-4 w-4 text-[#0E7C70]" />
           <h3 className="text-sm font-semibold text-[#101827]">
-            Messagerie client (simulé)
+            {isSupabaseConfigured ? 'Messagerie client' : 'Messagerie client (simulé)'}
           </h3>
         </div>
 

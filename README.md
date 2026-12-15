@@ -1,137 +1,81 @@
-# ORVEX CRM — Interface SaaS modulaire multi-entreprise
+# ORVEX SaaS — CRM, Ventes & Facturation, Projets (Supabase + PostgreSQL RLS)
 
-> **État actuel : prototype d’interface sur données d’exemple en mémoire.**  
-> Aucune base de données, aucune authentification réelle, aucun service Firebase et aucune mise en ligne ne sont connectés à ce stade.
+L’application **ORVEX** est une plateforme SaaS modulaire multi-entreprise construite en **TypeScript**, **React 19**, **Vite** et **Tailwind CSS v4**, adossée à **Supabase (PostgreSQL + Supabase Auth + RLS)** dès que les variables d’environnement sont configurées, tout en conservant le repli sur **Données d’exemple** tant que le projet Supabase n’est pas connecté et validé par les tests.
 
 ---
 
-## 1. Structure du projet
-
-L’application est construite en **TypeScript**, **React 19**, **Vite** et **Tailwind CSS v4**, avec une séparation stricte entre l’interface, les types métier, les données d’exemple et la couche d’accès aux données (`ICrmRepository`).
+## 1. Architecture et fichiers ajoutés pour Supabase
 
 ```text
 /
-├── index.html                        # Point d’entrée HTML (métadonnées et polices)
-├── package.json                      # Dépendances et scripts npm
+├── .env.example                                  # Variables VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
+├── supabase/migrations/
+│   └── 202612150001_orvex_schema.sql             # Schéma PostgreSQL complet, contraintes, RLS, RPCs portail & audit
 ├── scripts/
-│   ├── test-interaction-rule.ts      # Tests unitaires de la règle B2B / B2C
-│   ├── test-portal-permissions.ts    # Tests portail client, notes internes et rôles simulés
-│   ├── test-crm-audit.ts             # Suite d’audit complète des règles métier et du pipeline
-│   └── test-billing-calculations.ts  # Tests des calculs (HT, remises, taxes, soldes) et statuts
+│   ├── test-interaction-rule.ts                  # Tests règle B2B / B2C
+│   ├── test-portal-permissions.ts                # Tests portail client, notes internes et rôles
+│   ├── test-crm-audit.ts                         # Audit complet des règles métier CRM
+│   ├── test-billing-calculations.ts              # Tests calculs HT, taxes, remises, soldes et statuts
+│   ├── test-projects-module.ts                   # Tests Projets, jalons, sous-tâches CRM, temps & contrats inter-modules
+│   └── test-supabase-rls.ts                      # Audit statique SQL/RLS + tests d’isolation live 2 organisations
 └── src/
-    ├── App.tsx                       # Orchestration de l’espace CRM interne et bascule Portail Client
-    ├── index.css                     # Thème global, tokens typographiques et ascenseurs
-    ├── main.tsx                      # Montage React
-    ├── types/
-    │   ├── crm.ts                    # Types métier CRM TypeScript scopés par organizationId
-    │   └── billing.ts                # Types Ventes & Facturation scopés par organizationId
-    ├── data/
-    │   ├── mockCrmData.ts            # Données d’exemple CRM (2 organisations)
-    │   └── mockBillingData.ts        # Données d’exemple Ventes & Facturation (EUR / CHF)
+    ├── lib/supabaseClient.ts                     # Client Supabase public (clé anon uniquement, aucune clé secrète)
     ├── services/
-    │   ├── crmRepository.ts          # Couche d’accès aux données CRM (ICrmRepository)
-    │   ├── billingRepository.ts      # Couche d’accès aux données Facturation (IBillingRepository)
-    │   ├── billingMath.ts            # Moteur pur de calcul (HT, multi-taxes, soldes, statuts)
-    │   └── dashboardMetrics.ts       # Calcul pur des indicateurs du tableau de bord et du pipeline
+    │   ├── authService.ts                        # Inscription, confirmation e-mail, connexion, reset MDP, orgs, invitations, audit
+    │   ├── supabaseCrmRepository.ts              # Implémentation PostgreSQL de ICrmRepository
+    │   ├── supabaseBillingRepository.ts          # Implémentation PostgreSQL de IBillingRepository
+    │   ├── supabaseProjectsRepository.ts         # Implémentation PostgreSQL de IProjectsRepository via passerelles
+    │   ├── crmRepository.ts                      # Sélection auto Supabase vs Données d’exemple
+    │   ├── billingRepository.ts                  # Sélection auto Supabase vs Données d’exemple
+    │   └── projectsRepository.ts                 # Sélection auto Supabase vs Données d’exemple
     └── components/
-        ├── ui/
-        │   └── DesignSystem.tsx      # Système de design réutilisable ORVEX pour modules actuels et futurs
-        ├── Sidebar.tsx               # Navigation latérale, sélecteur d’organisation et session simulée
-        ├── RecordTabsBar.tsx         # Barre d’onglets de fiches ouvertes (isolation par organisation)
-        ├── OverviewView.tsx          # Tableau de bord calculé à partir des données d’exemple
-        ├── DirectoryViews.tsx        # Listes Entreprises, Particuliers et Contacts
-        ├── RecordSheet.tsx           # Fiches détaillées en onglets (Entreprise, Particulier, Contact)
-        ├── EntityTabsExtras.tsx      # Onglets Pipeline, Tâches et Portail Client intégrés aux fiches
-        ├── EntityBillingTab.tsx      # Onglet Devis & Factures intégré aux fiches clients
-        ├── PipelineView.tsx          # Prospects et tableau Kanban par étapes
-        ├── BillingView.tsx           # Catalogue, Devis, Factures, Paiements manuels, Devise & Taxes
-        ├── InteractionsView.tsx      # Historique et création d’interactions B2B / B2C
-        ├── TasksView.tsx             # Gestion des tâches (1 responsable, N observateurs)
-        ├── AdminPortalView.tsx       # Configuration portail client, validation des accès et permissions
-        ├── ClientPortalShell.tsx     # Espace Portail Client séparé (mise en page et pages dédiées)
-        ├── PortalLogo.tsx            # Rendu du logo personnalisable du portail client
-        └── CreateEntityModal.tsx     # Modale de création Entreprise / Particulier / Contact
+        └── AuthGateway.tsx                       # Écrans Connexion, Inscription, Confirmation e-mail, Mot de passe oublié, Création org & Invitation
 ```
 
 ---
 
-## 2. Types de données principaux (`src/types/crm.ts`)
+## 2. Sécurité PostgreSQL (RLS), Contraintes & Audit
 
-Toutes les entités métier étendent `TenantScoped` (`organizationId: string`) afin de préparer l’isolation multi-entreprise (RLS Supabase).
-
-- **`Organization`** : espace de travail (`org_orvex_paris`, `org_atelier_nord`).
-- **`Company`** *(B2B)* : `id`, `organizationId`, `name`, `legalName`, `siret`, `industry`, `city`, `country`, `email`, `phone`, `annualRevenueEur`, `employeeCount`, `status`, `notes`.
-- **`Individual`** *(B2C)* : `id`, `organizationId`, `firstName`, `lastName`, `email`, `phone`, `city`, `address`, `segment`, `notes`.
-- **`Contact`** *(B2B)* : `id`, `organizationId`, `firstName`, `lastName`, `email`, `phone`, `linkedinHandle`, `preferredChannel`, `notes`.
-- **`ContactCompanyLink`** *(relation N-N)* : `id`, `organizationId`, `contactId`, `companyId`, `role`, `department`, `isPrimary`, `since`.
-- **`CrmInteraction`** *(union discriminée stricte)* :
-  - `B2BInteractionTarget` : `scope: 'B2B'`, `companyId`, `contactId`, `individualId?: never`.
-  - `B2CInteractionTarget` : `scope: 'B2C'`, `individualId`, `companyId?: never`, `contactId?: never`.
-- **`Lead` & `Opportunity`** : prospects (`Nouveau`, `Contacté`, `Qualifié`, `Disqualifié`) et opportunités sur 6 étapes (`Découverte`, `Qualification`, `Proposition`, `Négociation`, `Gagnée`, `Perdue`), rattachés au segment `B2B` ou `B2C` et à un `ownerId`.
-- **`CrmTask`** : `id`, `organizationId`, `title`, `description`, `status` (`À faire`, `En cours`, `Terminée`), `priority`, `dueDate`, `assigneeId` (unique), `observerIds` (tableau), `linkedEntityType?`, `linkedEntityId?`.
-- **`TeamMember`** : membre interne avec `crmRole: 'Admin' | 'Utilisateur'`.
-- **`PortalConfig`, `ClientPortalAccount`, `PortalMessage`, `ClientPortalSnapshot`** : configuration de marque du portail client, statut de validation (`En attente`, `Validé`, `Suspendu`), messagerie et projection filtrée destinée au client.
+1. **Isolation multi-organisation (`organization_id`)** :
+   - Toutes les tables métier incluent `organization_id TEXT NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE`.
+   - `ENABLE ROW LEVEL SECURITY` et `FORCE ROW LEVEL SECURITY` sont activés sur les **26 tables** du schéma `public`.
+   - Les politiques utilisent `public.is_org_member(organization_id)` et `public.is_org_admin(organization_id)` basées sur `team_members.user_id = auth.uid()`.
+2. **Contraintes appliquées en base** :
+   - **Interactions B2B / B2C (`crm_interactions`)** : contrainte `CHECK` stricte (`scope = 'B2B'` exige `company_id` + `contact_id` et interdit `individual_id` ; `scope = 'B2C'` exige `individual_id` et interdit `company_id` + `contact_id`) + clé étrangère composite vers `contact_company_links(organization_id, company_id, contact_id)`.
+   - **Tâche à responsable unique (`crm_tasks`)** : `assignee_id TEXT NOT NULL` référençant `team_members(organization_id, id)` + `CHECK (NOT (assignee_id = ANY(observer_ids)))` + trigger vérifiant l’appartenance des observateurs et le niveau max d’une sous-tâche.
+3. **Portail client séparé et confidentialité des notes internes** :
+   - Un utilisateur client n’est pas dans `team_members` : `is_org_member(...)` retourne `false` sur toutes les tables CRM internes.
+   - Le portail passe par les RPC `claim_client_portal_accounts()`, `get_client_portal_snapshot(org_id, account_id)` et `send_client_portal_message(...)`, qui bloquent tout accès tant que `access_status <> 'Validé'` et excluent systématiquement les colonnes `notes` et les interactions `Note interne`.
+4. **Journal d’audit immuable (`audit_logs`)** :
+   - Enregistrement automatique par triggers des créations d’organisations, changements de rôles, invitations, validations portail, conversions devis → facture, paiements manuels et créations de projets depuis devis. `UPDATE` et `DELETE` sont révoqués sur `audit_logs`.
 
 ---
 
-## 3. Règles métier appliquées
+## 3. Configuration Supabase
 
-Toutes les règles critiques sont vérifiées à la fois dans les composants d’interface et dans la couche `LocalSampleCrmRepository` (`src/services/crmRepository.ts`) :
-
-1. **Contacts multi-entreprises et rôles distincts**
-   - Un contact peut être rattaché à 0, 1 ou plusieurs entreprises de la même organisation via `ContactCompanyLink`, avec un `role`, un `department` et un indicateur `isPrimary` propres à chaque entreprise.
-   - Rattacher un contact et une entreprise d’organisations différentes est bloqué.
-
-2. **Règle stricte des interactions (B2B / B2C)**
-   - **B2B** : `companyId` et `contactId` sont obligatoires, et un lien `ContactCompanyLink` doit exister entre ce contact et cette entreprise dans la même organisation. Un `individualId` est interdit.
-   - **B2C** : `individualId` seul est obligatoire. `companyId` et `contactId` sont interdits.
-
-3. **Tâches : un seul responsable, plusieurs observateurs**
-   - `assigneeId` est obligatoire et doit appartenir à l’organisation active.
-   - `observerIds` accepte zéro, un ou plusieurs membres ; le responsable est automatiquement exclu et les doublons sont supprimés.
-
-4. **Portail client : validation obligatoire et zéro note interne**
-   - Tant que `ClientPortalAccount.accessStatus !== 'Validé'`, `getClientPortalSnapshot` renvoie `isValidated: false`, `accountSummary: null` et des listes vides (`opportunities`, `tasks`, `messages`). L’envoi de message côté client est bloqué.
-   - La création d’un accès portail B2B exige que le contact soit associé à l’entreprise dans la même organisation.
-   - Aucune note interne (`Company.notes`, `Individual.notes`, `Contact.notes`, `Lead.notes`, `Opportunity.notes`, ni les interactions `Note interne`) n’est incluse dans `ClientPortalSnapshot`.
-
-5. **Isolation multi-organisation (`organizationId`)**
-   - Changer d’organisation recharge les données filtrées par `organizationId` et ferme les onglets de fiches de l’organisation précédente.
+1. Créez un projet Supabase et appliquez la migration `supabase/migrations/202612150001_orvex_schema.sql` dans **SQL Editor** (ou via `supabase db push`).
+2. Activez **Confirm email** dans **Authentication → Providers → Email** sur Supabase.
+3. Renseignez les variables publiques dans `.env` (jamais de `service_role` dans `VITE_*`) :
+   ```env
+   VITE_SUPABASE_URL="https://votre-projet.supabase.co"
+   VITE_SUPABASE_ANON_KEY="votre_cle_publique_anon"
+   ```
+4. Pour exécuter les tests d’isolation live à 2 organisations côté script uniquement :
+   ```bash
+   SUPABASE_SERVICE_ROLE_KEY="votre_cle_service_role_locale" npx tsx scripts/test-supabase-rls.ts
+   ```
 
 ---
 
-## 4. Système de design réutilisable (`src/components/ui/DesignSystem.tsx`)
-
-Les vues et modules du CRM partagent désormais un jeu de primitives unifiées pour les modules actuels et futurs :
-
-- **Tokens (`ORVEX_TOKENS`)** : `#101827` (encre), `#F4F3EF` (fond toile), `#FAF9F6` (surface subtile), `#32CDBB` (accent turquoise), `#0E7C70` (turquoise accessible WCAG AA sur fond clair), `#A9B1BE` (texte secondaire sur fond sombre), `#525D70` (texte secondaire WCAG AA sur fond clair), `#E2E0D8` (bordures).
-- **Primitives** : `Button`, `PageHeader`, `SurfaceCard`, `CardSectionHeader`, `SegmentedControl`, `FormField`, `AlertBanner`, `EmptyState`, `StatTile`, `ModalDialog` (fermeture par `Échap` et défilement interne mobile `max-h-[90vh]`), ainsi que les classes normalisées `inputBaseClass`, `selectBaseClass` et `compactSelectClass`.
-
----
-
-## 5. Éléments simulés et préparation production
-
-| Domaine | État actuel (simulé) | Branchement futur (Supabase / Auth) |
-| :--- | :--- | :--- |
-| **Stockage des données** | `LocalSampleCrmRepository` en mémoire (perdu au rechargement de la page). | Implémenter `SupabaseCrmRepository implements ICrmRepository` avec politiques RLS basées sur `organization_id`. |
-| **Authentification & Rôles** | Sélecteur « Session simulée » dans la barre latérale (`Admin` vs `Utilisateur`) ; vues privées filtrées côté client et vérifications `assertAdminPermission` en mémoire. | Authentification Supabase / JWT et contrôle des permissions côté serveur + RLS PostgreSQL. |
-| **Portail client & Messagerie** | Bascule via `#/portail` et sélecteur de compte client simulé ; messages stockés en mémoire. | Sous-domaine ou route dédiée authentifiée par invitation/validation + Realtime / tables messages. |
-| **Personnalisation portail** | Thème (logo SVG, couleurs, titre, message d’accueil, sections visibles) appliqué en temps réel en mémoire. | Persistance par `organizationId` en base de données. |
-
----
-
-## 6. Vérification et commandes
+## 4. Commandes de vérification
 
 ```bash
-# Vérification typage TypeScript
 npm run lint
-
-# Build de production Vite
 npm run build
-
-# Tests automatisés des règles métier (données d’exemple en mémoire)
 npx tsx scripts/test-interaction-rule.ts
 npx tsx scripts/test-portal-permissions.ts
 npx tsx scripts/test-crm-audit.ts
 npx tsx scripts/test-billing-calculations.ts
+npx tsx scripts/test-projects-module.ts
+npx tsx scripts/test-supabase-rls.ts
 ```

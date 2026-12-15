@@ -36,7 +36,14 @@ import {
   TaskStatus,
   TeamMember,
 } from '../types/crm';
+import {
+  Project,
+  ProjectMilestone,
+  ProjectTeamMember,
+  TimeEntry,
+} from '../types/projects';
 import { EntityBillingTab } from './EntityBillingTab';
+import { EntityProjectsTab } from './EntityProjectsTab';
 import {
   EntityPipelineTab,
   EntityPortalTab,
@@ -71,6 +78,10 @@ interface RecordSheetProps {
   quotes: Quote[];
   invoices: Invoice[];
   payments: ManualPayment[];
+  projects: Project[];
+  projectMilestones: ProjectMilestone[];
+  projectMembers: ProjectTeamMember[];
+  timeEntries: TimeEntry[];
   onBackToList: () => void;
   onOpenRecord: (
     entityType: RecordEntityType,
@@ -103,6 +114,7 @@ interface RecordSheetProps {
   onCreateQuoteFromOpportunity: (opportunityId: string) => Promise<void>;
   onConvertQuoteToInvoice: (quoteId: string) => Promise<void>;
   onOpenBillingModule: () => void;
+  onOpenProjectsModule: (projectId?: string) => void;
 }
 
 type CompanySubTab =
@@ -110,6 +122,7 @@ type CompanySubTab =
   | 'contacts'
   | 'pipeline'
   | 'billing'
+  | 'projects'
   | 'interactions'
   | 'tasks'
   | 'portal';
@@ -117,6 +130,7 @@ type IndividualSubTab =
   | 'overview'
   | 'pipeline'
   | 'billing'
+  | 'projects'
   | 'interactions'
   | 'tasks'
   | 'portal';
@@ -140,6 +154,10 @@ export function RecordSheet({
   quotes,
   invoices,
   payments,
+  projects,
+  projectMilestones,
+  projectMembers,
+  timeEntries,
   onBackToList,
   onOpenRecord,
   onLinkContactToCompany,
@@ -156,6 +174,7 @@ export function RecordSheet({
   onCreateQuoteFromOpportunity,
   onConvertQuoteToInvoice,
   onOpenBillingModule,
+  onOpenProjectsModule,
 }: RecordSheetProps) {
   const [companySubTab, setCompanySubTab] = useState<CompanySubTab>('overview');
   const [individualSubTab, setIndividualSubTab] = useState<IndividualSubTab>('overview');
@@ -191,6 +210,10 @@ export function RecordSheet({
         quotes={quotes}
         invoices={invoices}
         payments={payments}
+        projects={projects}
+        projectMilestones={projectMilestones}
+        projectMembers={projectMembers}
+        timeEntries={timeEntries}
         subTab={companySubTab}
         onSelectSubTab={setCompanySubTab}
         onBackToList={onBackToList}
@@ -209,6 +232,7 @@ export function RecordSheet({
         onCreateQuoteFromOpportunity={onCreateQuoteFromOpportunity}
         onConvertQuoteToInvoice={onConvertQuoteToInvoice}
         onOpenBillingModule={onOpenBillingModule}
+        onOpenProjectsModule={onOpenProjectsModule}
       />
     );
   }
@@ -234,6 +258,10 @@ export function RecordSheet({
         quotes={quotes}
         invoices={invoices}
         payments={payments}
+        projects={projects}
+        projectMilestones={projectMilestones}
+        projectMembers={projectMembers}
+        timeEntries={timeEntries}
         subTab={individualSubTab}
         onSelectSubTab={setIndividualSubTab}
         onBackToList={onBackToList}
@@ -249,6 +277,7 @@ export function RecordSheet({
         onCreateQuoteFromOpportunity={onCreateQuoteFromOpportunity}
         onConvertQuoteToInvoice={onConvertQuoteToInvoice}
         onOpenBillingModule={onOpenBillingModule}
+        onOpenProjectsModule={onOpenProjectsModule}
       />
     );
   }
@@ -320,6 +349,10 @@ interface CompanyRecordViewProps {
   quotes: Quote[];
   invoices: Invoice[];
   payments: ManualPayment[];
+  projects: Project[];
+  projectMilestones: ProjectMilestone[];
+  projectMembers: ProjectTeamMember[];
+  timeEntries: TimeEntry[];
   subTab: CompanySubTab;
   onSelectSubTab: (tab: CompanySubTab) => void;
   onBackToList: () => void;
@@ -338,6 +371,7 @@ interface CompanyRecordViewProps {
   onCreateQuoteFromOpportunity: RecordSheetProps['onCreateQuoteFromOpportunity'];
   onConvertQuoteToInvoice: RecordSheetProps['onConvertQuoteToInvoice'];
   onOpenBillingModule: RecordSheetProps['onOpenBillingModule'];
+  onOpenProjectsModule: RecordSheetProps['onOpenProjectsModule'];
 }
 
 function CompanyRecordView({
@@ -356,6 +390,10 @@ function CompanyRecordView({
   quotes,
   invoices,
   payments,
+  projects,
+  projectMilestones,
+  projectMembers,
+  timeEntries,
   subTab,
   onSelectSubTab,
   onBackToList,
@@ -374,6 +412,7 @@ function CompanyRecordView({
   onCreateQuoteFromOpportunity,
   onConvertQuoteToInvoice,
   onOpenBillingModule,
+  onOpenProjectsModule,
 }: CompanyRecordViewProps) {
   const companyLinks = links.filter((l) => l.companyId === company.id);
   const linkedContacts = companyLinks
@@ -404,6 +443,9 @@ function CompanyRecordView({
   );
   const companyInvoices = invoices.filter(
     (inv) => inv.segment === 'B2B' && inv.companyId === company.id
+  );
+  const companyProjects = projects.filter(
+    (p) => p.segment === 'B2B' && p.companyId === company.id
   );
 
   // Link contact form
@@ -567,6 +609,11 @@ function CompanyRecordView({
             active={subTab === 'billing'}
             onClick={() => onSelectSubTab('billing')}
             label={`Ventes & Facturation (${companyQuotes.length + companyInvoices.length})`}
+          />
+          <SheetTabButton
+            active={subTab === 'projects'}
+            onClick={() => onSelectSubTab('projects')}
+            label={`Projets (${companyProjects.length})`}
           />
           <SheetTabButton
             active={subTab === 'interactions'}
@@ -988,6 +1035,20 @@ function CompanyRecordView({
         />
       )}
 
+      {subTab === 'projects' && (
+        <EntityProjectsTab
+          entityLabel={company.name}
+          projects={companyProjects}
+          milestones={projectMilestones}
+          tasks={tasks}
+          projectMembers={projectMembers}
+          timeEntries={timeEntries}
+          quotes={companyQuotes}
+          invoices={companyInvoices}
+          onOpenProjectsModule={onOpenProjectsModule}
+        />
+      )}
+
       {subTab === 'tasks' && (
         <EntityTasksTab
           organizationId={organizationId}
@@ -1040,6 +1101,10 @@ interface IndividualRecordViewProps {
   quotes: Quote[];
   invoices: Invoice[];
   payments: ManualPayment[];
+  projects: Project[];
+  projectMilestones: ProjectMilestone[];
+  projectMembers: ProjectTeamMember[];
+  timeEntries: TimeEntry[];
   subTab: IndividualSubTab;
   onSelectSubTab: (tab: IndividualSubTab) => void;
   onBackToList: () => void;
@@ -1055,6 +1120,7 @@ interface IndividualRecordViewProps {
   onCreateQuoteFromOpportunity: RecordSheetProps['onCreateQuoteFromOpportunity'];
   onConvertQuoteToInvoice: RecordSheetProps['onConvertQuoteToInvoice'];
   onOpenBillingModule: RecordSheetProps['onOpenBillingModule'];
+  onOpenProjectsModule: RecordSheetProps['onOpenProjectsModule'];
 }
 
 function IndividualRecordView({
@@ -1071,6 +1137,10 @@ function IndividualRecordView({
   quotes,
   invoices,
   payments,
+  projects,
+  projectMilestones,
+  projectMembers,
+  timeEntries,
   subTab,
   onSelectSubTab,
   onBackToList,
@@ -1086,6 +1156,7 @@ function IndividualRecordView({
   onCreateQuoteFromOpportunity,
   onConvertQuoteToInvoice,
   onOpenBillingModule,
+  onOpenProjectsModule,
 }: IndividualRecordViewProps) {
   const b2cInteractions = interactions.filter(
     (i) => i.scope === 'B2C' && i.individualId === individual.id
@@ -1104,6 +1175,9 @@ function IndividualRecordView({
   );
   const individualInvoices = invoices.filter(
     (inv) => inv.segment === 'B2C' && inv.individualId === individual.id
+  );
+  const individualProjects = projects.filter(
+    (p) => p.segment === 'B2C' && p.individualId === individual.id
   );
 
   const [channel, setChannel] = useState<InteractionChannel>('Téléphone');
@@ -1192,6 +1266,11 @@ function IndividualRecordView({
             active={subTab === 'billing'}
             onClick={() => onSelectSubTab('billing')}
             label={`Ventes & Facturation (${individualQuotes.length + individualInvoices.length})`}
+          />
+          <SheetTabButton
+            active={subTab === 'projects'}
+            onClick={() => onSelectSubTab('projects')}
+            label={`Projets (${individualProjects.length})`}
           />
           <SheetTabButton
             active={subTab === 'interactions'}
@@ -1368,6 +1447,20 @@ function IndividualRecordView({
           onCreateQuoteFromOpportunity={onCreateQuoteFromOpportunity}
           onConvertQuoteToInvoice={onConvertQuoteToInvoice}
           onOpenBillingModule={onOpenBillingModule}
+        />
+      )}
+
+      {subTab === 'projects' && (
+        <EntityProjectsTab
+          entityLabel={`${individual.firstName} ${individual.lastName}`}
+          projects={individualProjects}
+          milestones={projectMilestones}
+          tasks={tasks}
+          projectMembers={projectMembers}
+          timeEntries={timeEntries}
+          quotes={individualQuotes}
+          invoices={individualInvoices}
+          onOpenProjectsModule={onOpenProjectsModule}
         />
       )}
 

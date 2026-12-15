@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
+import { isSupabaseConfigured } from '../lib/supabaseClient';
 import {
   Company,
   CompanyStatus,
@@ -191,7 +192,11 @@ export function CreateEntityModal({
     <ModalDialog
       open={Boolean(kind)}
       title={titles[kind]}
-      subtitle={`Données d’exemple · organizationId : ${organizationId}`}
+      subtitle={
+        isSupabaseConfigured
+          ? `organizationId : ${organizationId}`
+          : `Données d’exemple · organizationId : ${organizationId}`
+      }
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} className="space-y-4">

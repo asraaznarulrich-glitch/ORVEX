@@ -13,6 +13,8 @@ import {
   SAMPLE_TASKS,
   SAMPLE_TEAM_MEMBERS,
 } from '../data/mockCrmData';
+import { isSupabaseConfigured } from '../lib/supabaseClient';
+import { SupabaseCrmRepository } from './supabaseCrmRepository';
 import {
   ClientPortalAccount,
   ClientPortalSnapshot,
@@ -637,10 +639,31 @@ class LocalSampleCrmRepository implements ICrmRepository {
       new Set(input.observerIds.filter((id) => id && id !== input.assigneeId))
     );
 
+    if (input.parentTaskId) {
+      const parentTask = this.tasks.find(
+        (t) => t.organizationId === input.organizationId && t.id === input.parentTaskId
+      );
+      if (!parentTask) {
+        throw new Error(
+          'Erreur sous-tâche : la tâche parente est introuvable dans cette organisation.'
+        );
+      }
+      if (parentTask.parentTaskId) {
+        throw new Error(
+          'Erreur sous-tâche : une sous-tâche ne peut pas être rattachée à une autre sous-tâche.'
+        );
+      }
+      if (input.projectId && parentTask.projectId && parentTask.projectId !== input.projectId) {
+        throw new Error(
+          'Erreur sous-tâche : la sous-tâche doit appartenir au même projet que la tâche parente.'
+        );
+      }
+    }
+
     const created: CrmTask = {
       ...input,
       observerIds: uniqueObservers,
-      id: `task_${Date.now()}`,
+      id: `task_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       createdAt: new Date().toISOString().slice(0, 10),
     };
     this.tasks = [created, ...this.tasks];
@@ -1083,8 +1106,10 @@ class LocalSampleCrmRepository implements ICrmRepository {
 
 /**
  * Instance unique exportée vers l'application.
- * Remplacer par `new SupabaseCrmRepository(...)` lors de la mise en production.
+ * Bascule automatiquement sur Supabase dès que `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` sont configurés.
  */
-export const crmRepository: ICrmRepository = new LocalSampleCrmRepository();
+export const crmRepository: ICrmRepository = isSupabaseConfigured
+  ? new SupabaseCrmRepository()
+  : new LocalSampleCrmRepository();
 
 

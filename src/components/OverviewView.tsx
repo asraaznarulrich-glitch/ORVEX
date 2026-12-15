@@ -32,6 +32,7 @@ import {
 } from './ui/DesignSystem';
 
 interface OverviewViewProps {
+  isSupabaseMode?: boolean;
   organization: Organization;
   companies: Company[];
   individuals: Individual[];
@@ -52,6 +53,7 @@ interface OverviewViewProps {
 }
 
 export function OverviewView({
+  isSupabaseMode = false,
   organization,
   companies,
   individuals,
@@ -107,7 +109,11 @@ export function OverviewView({
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow={`Tableau de bord calculé sur les données d’exemple · ${organization.sector}`}
+        eyebrow={
+          isSupabaseMode
+            ? `Tableau de bord · ${organization.sector}`
+            : `Tableau de bord calculé sur les données d’exemple · ${organization.sector}`
+        }
         title={organization.name}
         rightMeta={
           <span className="text-xs text-[#525D70] font-mono tabular-nums">
